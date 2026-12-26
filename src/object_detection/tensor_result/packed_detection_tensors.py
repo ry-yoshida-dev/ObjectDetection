@@ -1,11 +1,12 @@
 from dataclasses import dataclass
 
+import numpy as np
 import torch
-from geometry import Box2DFormat
+from array_type import Float64Array
+from geometry import Box2dConverter, Box2DFormat, Boxes2D
 
 from ..labels import LabelSet
-from ..result import ImageSize
-from .box_tensor_conversion import BoxTensorConversion
+from ..result import DetectionBatch, ImageSize
 
 
 @dataclass(frozen=True, eq=False)
@@ -96,7 +97,7 @@ class PackedDetectionTensors:
         torch.Tensor
             Boxes of shape (M, 4); ``boxes`` itself when the formats agree.
         """
-        return BoxTensorConversion.convert(self.boxes, self.box_format, box_format)
+        return Box2dConverter.convert(self.boxes, self.box_format, box_format)
 
     def roi_boxes(self) -> torch.Tensor:
         """
@@ -121,3 +122,34 @@ class PackedDetectionTensors:
         """
         counts: torch.Tensor = torch.zeros(len(self.image_sizes), dtype=torch.int64, device=self.device)
         return counts.scatter_add_(0, self.image_indices, torch.ones_like(self.image_indices))
+
+    def to_batch(self) -> DetectionBatch:
+        """
+        Copy the detections to the host in one transfer as a ``DetectionBatch``.
+
+        Returns
+        -------
+        DetectionBatch
+            The detections, grouped by image as they are here, with boxes in ``box_format``.
+        """
+        host: Float64Array = (
+            torch.cat(
+                [
+                    self.boxes.double(),
+                    self.confidences.double().unsqueeze(-1),
+                    self.class_indices.double().unsqueeze(-1),
+                    self.image_indices.double().unsqueeze(-1),
+                ],
+                dim=-1,
+            )
+            .cpu()
+            .numpy()
+        )
+        return DetectionBatch.from_counts(
+            boxes=Boxes2D.register(value=host[:, :4], box2d_format=self.box_format),
+            confidences=host[:, 4],
+            class_indices=host[:, 5].astype(np.int64),
+            counts=np.bincount(host[:, 6].astype(np.int64), minlength=len(self.image_sizes)).astype(np.int64),
+            image_sizes=self.image_sizes,
+            label_set=self.label_set,
+        )

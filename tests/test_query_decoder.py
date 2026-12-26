@@ -9,7 +9,15 @@ from geometry import Box2DFormat
 from torchvision.ops import batched_nms
 from transformers import DetrImageProcessor, RTDetrImageProcessor
 
-from object_detection import CheckpointLabelMap, DatasetLabelSet, DetectionResult, ImageSize, LabelSet, PostProcessing
+from object_detection import (
+    CheckpointLabelMap,
+    DatasetLabelSet,
+    DetectionBatch,
+    DetectionResult,
+    ImageSize,
+    LabelSet,
+    PostProcessing,
+)
 from object_detection.backends.detr import ClassScoring, QueryDecoder
 from object_detection.tensor_result import DetectionTensors
 
@@ -41,7 +49,7 @@ def target_sizes() -> list[tuple[int, int]]:
 def test_sigmoid_decoding_matches_the_reference_post_processing() -> None:
     logits, boxes = random_outputs(80)
     decoder: QueryDecoder = QueryDecoder(ClassScoring.SIGMOID, contiguous_map())
-    results: list[DetectionResult] = decoder.decode(
+    results: DetectionBatch = decoder.decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0, max_detections=QUERY_COUNT), None
     )
     references: list[dict[str, torch.Tensor]] = cast(
@@ -67,7 +75,7 @@ def test_softmax_decoding_matches_the_reference_post_processing_by_category_id()
     )
     logits[..., placeholder_columns] = -100.0
     decoder: QueryDecoder = QueryDecoder(ClassScoring.SOFTMAX_WITH_NO_OBJECT, label_map)
-    results: list[DetectionResult] = decoder.decode(
+    results: DetectionBatch = decoder.decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0, max_detections=QUERY_COUNT), None
     )
     references: list[dict[str, torch.Tensor]] = cast(
@@ -98,10 +106,8 @@ def test_class_filter_ranks_only_the_requested_classes() -> None:
     logits, boxes = random_outputs(80)
     decoder: QueryDecoder = QueryDecoder(ClassScoring.SIGMOID, contiguous_map())
     post_processing: PostProcessing = PostProcessing(confidence_threshold=0.0, max_detections=5)
-    every_class: list[DetectionResult] = decoder.decode(logits, boxes, IMAGE_SIZES, post_processing, None)
-    people: list[DetectionResult] = decoder.decode(
-        logits, boxes, IMAGE_SIZES, post_processing, COCO.indices_of(["person"])
-    )
+    every_class: DetectionBatch = decoder.decode(logits, boxes, IMAGE_SIZES, post_processing, None)
+    people: DetectionBatch = decoder.decode(logits, boxes, IMAGE_SIZES, post_processing, COCO.indices_of(["person"]))
     for result, unfiltered in zip(people, every_class, strict=True):
         assert result.class_names == ("person",) * 5
         expected: np.ndarray[tuple[int], np.dtype[np.float32]] = np.sort(
@@ -173,7 +179,7 @@ def test_tensor_decoding_keeps_fixed_shapes_on_the_device() -> None:
     assert tensors.device == logits.device
     assert bool((tensors.confidences[:, 1:] <= tensors.confidences[:, :-1]).all())
     assert torch.equal(tensors.is_valid, tensors.confidences >= 0.9)
-    results: list[DetectionResult] = decoder.decode(
+    results: DetectionBatch = decoder.decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.9, max_detections=20), None
     )
     for result, image_rows in zip(results, tensors.to_results(), strict=True):
@@ -187,8 +193,8 @@ def test_batched_suppression_equals_suppression_image_by_image() -> None:
         post_processing: PostProcessing = PostProcessing(
             confidence_threshold=0.3, max_detections=60, nms_iou_threshold=0.05, is_class_agnostic_nms=is_class_agnostic
         )
-        results: list[DetectionResult] = decoder.decode(logits, boxes, IMAGE_SIZES, post_processing, None)
-        unsuppressed: list[DetectionResult] = decoder.decode(
+        results: DetectionBatch = decoder.decode(logits, boxes, IMAGE_SIZES, post_processing, None)
+        unsuppressed: DetectionBatch = decoder.decode(
             logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.3, max_detections=60), None
         )
         for result, candidates, size in zip(results, unsuppressed, IMAGE_SIZES, strict=True):

@@ -1,15 +1,13 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import ClassVar
 
 import numpy as np
 import torch
 from array_type import BoolArray, Float64Array
-from geometry import Box2DFormat, Boxes2D
+from geometry import Box2dConverter, Box2DFormat, Boxes2D
 
 from ..labels import LabelSet
-from ..result import DetectionResult, ImageSize
-from .box_tensor_conversion import BoxTensorConversion
+from ..result import DetectionBatch, DetectionResult, ImageSize
 from .packed_detection_tensors import PackedDetectionTensors
 
 
@@ -23,8 +21,8 @@ class DetectionTensors:
     clipping to the image. Keeping the shape fixed instead of dropping rows is what lets ranking and thresholding run
     without the host waiting for the device; rows of each image are ordered by descending confidence, so the valid
     rows of an image come first unless suppression removed some in between. ``packed`` keeps only the valid rows (one
-    synchronization), and ``to_results`` copies everything to the host once and builds ``DetectionResult``s, equal to
-    those of ``ObjectDetector.detect_images``.
+    synchronization), and ``to_batch`` copies everything to the host once and packs it into the ``DetectionBatch``
+    that ``ObjectDetector.detect_images`` returns for the same pixels.
 
     Attributes
     ----------
@@ -49,8 +47,6 @@ class DetectionTensors:
         If the shapes, dtypes or devices of the tensors disagree with each other or with ``image_sizes``. Values are
         not checked, since reading them would synchronize with the device.
     """
-
-    GEOMETRY_FORMATS: ClassVar[frozenset[Box2DFormat]] = frozenset({Box2DFormat.XYXY, Box2DFormat.XYWH})
 
     boxes: torch.Tensor
     box_format: Box2DFormat
@@ -166,7 +162,7 @@ class DetectionTensors:
         torch.Tensor
             Boxes of shape (B, K, 4); ``boxes`` itself when the formats agree.
         """
-        return BoxTensorConversion.convert(self.boxes, self.box_format, box_format)
+        return Box2dConverter.convert(self.boxes, self.box_format, box_format)
 
     def to(self, device: torch.device | str, *, is_non_blocking: bool = False) -> "DetectionTensors":
         """
@@ -251,26 +247,23 @@ class DetectionTensors:
             label_set=self.label_set,
         )
 
-    def to_results(self) -> list[DetectionResult]:
+    def to_batch(self) -> DetectionBatch:
         """
-        Copy the detections to the host in one transfer and build one ``DetectionResult`` per image.
+        Copy the detections to the host in one transfer and pack the valid rows into a ``DetectionBatch``.
 
-        Boxes keep ``box_format`` when ``geometry.Boxes2D`` holds it (XYXY, XYWH and their aliases); other formats are
-        converted to XYXY on the device first.
+        The rows of every image are kept in their order and packed with one boolean mask over the whole batch, so no
+        step loops over the images.
 
         Returns
         -------
-        list[DetectionResult]
-            One result per image, with the valid rows in their order.
+        DetectionBatch
+            Detections of every image, with boxes in ``box_format``.
         """
-        result_format: Box2DFormat = (
-            self.box_format if self.box_format.standardize_format() in self.GEOMETRY_FORMATS else Box2DFormat.XYXY
-        )
         # One float64 tensor carries every field, exactly, so the host waits for a single copy.
         host: Float64Array = (
             torch.cat(
                 [
-                    self.boxes_in(result_format).double(),
+                    self.boxes.double(),
                     self.confidences.double().unsqueeze(-1),
                     self.class_indices.double().unsqueeze(-1),
                     self.is_valid.double().unsqueeze(-1),
@@ -280,17 +273,24 @@ class DetectionTensors:
             .cpu()
             .numpy()
         )
-        results: list[DetectionResult] = []
-        for image, image_size in enumerate(self.image_sizes):
-            rows: Float64Array = host[image]
-            is_kept: BoolArray = rows[:, 6] > 0.5
-            results.append(
-                DetectionResult(
-                    boxes=Boxes2D.register(value=rows[is_kept, :4], box2d_format=result_format),
-                    confidences=rows[is_kept, 4],
-                    class_indices=rows[is_kept, 5].astype(np.int64),
-                    label_set=self.label_set,
-                    image_size=image_size,
-                )
-            )
-        return results
+        is_kept: BoolArray = host[..., 6] > 0.5
+        rows: Float64Array = host[is_kept]
+        return DetectionBatch.from_counts(
+            boxes=Boxes2D.register(value=rows[:, :4], box2d_format=self.box_format),
+            confidences=rows[:, 4],
+            class_indices=rows[:, 5].astype(np.int64),
+            counts=is_kept.sum(axis=1).astype(np.int64),
+            image_sizes=self.image_sizes,
+            label_set=self.label_set,
+        )
+
+    def to_results(self) -> list[DetectionResult]:
+        """
+        Copy the detections to the host in one transfer and split them into one ``DetectionResult`` per image.
+
+        Returns
+        -------
+        list[DetectionResult]
+            One result per image, views of ``to_batch()``.
+        """
+        return self.to_batch().to_results()

@@ -5,7 +5,7 @@ import pytest
 import torch
 from geometry import Box2DFormat
 
-from object_detection import DatasetLabelSet, DetectionResult, ImageSize, LabelSet
+from object_detection import DatasetLabelSet, DetectionBatch, DetectionResult, ImageSize, LabelSet
 from object_detection.tensor_result import DetectionTensors, PackedDetectionTensors
 
 COCO: LabelSet = DatasetLabelSet.COCO.label_set
@@ -40,7 +40,7 @@ def test_results_hold_the_valid_rows_of_every_image() -> None:
     assert results[0].confidences.dtype == np.float64
 
 
-def test_results_keep_formats_geometry_holds_and_convert_the_others() -> None:
+def test_results_keep_the_format_of_the_tensors() -> None:
     tensors: DetectionTensors = make_tensors()
     xywh: DetectionTensors = dataclasses.replace(
         tensors, boxes=tensors.boxes_in(Box2DFormat.XYWH), box_format=Box2DFormat.XYWH
@@ -50,8 +50,27 @@ def test_results_keep_formats_geometry_holds_and_convert_the_others() -> None:
     centers: DetectionTensors = dataclasses.replace(
         tensors, boxes=tensors.boxes_in(Box2DFormat.CXCYWH), box_format=Box2DFormat.CXCYWH
     )
-    assert centers.to_results()[0].box_format is Box2DFormat.XYXY
+    assert centers.to_results()[0].box_format is Box2DFormat.UVWH
     np.testing.assert_allclose(centers.to_results()[0].xyxy, tensors.to_results()[0].xyxy)
+
+
+def test_batch_packs_the_valid_rows_in_one_transfer() -> None:
+    tensors: DetectionTensors = make_tensors()
+    batch: DetectionBatch = tensors.to_batch()
+    assert batch.offsets.tolist() == [0, 2, 3]
+    assert batch.image_indices.tolist() == [0, 0, 1]
+    np.testing.assert_allclose(batch.xyxy, [[10, 10, 30, 30], [0, 0, 100, 50], [5, 5, 20, 60]])
+    packed: DetectionBatch = tensors.packed().to_batch()
+    np.testing.assert_array_equal(packed.offsets, batch.offsets)
+    np.testing.assert_allclose(packed.roi_boxes(), batch.roi_boxes())
+
+
+def test_batch_of_images_without_detections() -> None:
+    tensors: DetectionTensors = dataclasses.replace(make_tensors(), is_valid=torch.zeros(2, 3, dtype=torch.bool))
+    batch: DetectionBatch = tensors.to_batch()
+    assert batch.offsets.tolist() == [0, 0, 0]
+    assert [len(result) for result in batch] == [0, 0]
+    assert tensors.packed().to_batch().detection_count == 0
 
 
 def test_packed_rows_feed_roi_align() -> None:

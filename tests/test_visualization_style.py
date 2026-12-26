@@ -2,7 +2,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from array_type import Float64Array, UInt8Array
+from array_type import Float64Array
+from color import CategoricalPalette, PalettePreset, ReadableTextColor
 
 from object_detection import ImageSize
 from object_detection.visualization import (
@@ -46,30 +47,10 @@ def test_scaled_length_scales_with_resolution_and_clamps() -> None:
         ScaledLength(ratio=-0.01)
 
 
-def test_palette_is_deterministic_and_wraps() -> None:
-    palette: ColorPalette = ColorPalette.vivid()
-    colors: UInt8Array = palette.colors_of(np.array([0, 1, 0, 20], dtype=np.int64))
-    np.testing.assert_array_equal(colors[0], colors[2])
-    np.testing.assert_array_equal(colors[0], colors[3])
-    assert not np.array_equal(colors[0], colors[1])
-    np.testing.assert_array_equal(ColorPalette.vivid().rgb, palette.rgb)
-    assert len({tuple(row) for row in palette.rgb.tolist()}) == len(palette.colors)
-    assert len(ColorPalette.colorblind_safe().colors) == 7
-    with pytest.raises(ValueError, match="at least one"):
-        ColorPalette(colors=())
-
-
-def test_text_color_follows_plate_luminance() -> None:
-    plates: UInt8Array = np.array([[255, 210, 63], [61, 123, 255], [255, 59, 92], [0, 0, 0], [255, 255, 255]], np.uint8)
-    texts: UInt8Array = ContrastTextColor().for_plates(plates)
-    dark: list[int] = [20, 20, 24]
-    white: list[int] = [255, 255, 255]
-    assert texts.tolist() == [dark, white, white, white, dark]
-    strict: UInt8Array = ContrastTextColor(minimum_light_contrast=21.0).for_plates(plates[2:3])
-    assert strict.tolist() == [dark]
-    assert ContrastTextColor.relative_luminance(plates[3:]).tolist() == pytest.approx([0.0, 1.0])
-    with pytest.raises(ValueError, match="minimum_light_contrast"):
-        ContrastTextColor(minimum_light_contrast=0.5)
+def test_former_palette_and_text_color_names_are_the_color_classes() -> None:
+    assert ColorPalette is CategoricalPalette
+    assert ContrastTextColor is ReadableTextColor
+    np.testing.assert_array_equal(DetectionStyle().palette.rgb, CategoricalPalette.from_preset(PalettePreset.VIVID).rgb)
 
 
 def test_label_format() -> None:

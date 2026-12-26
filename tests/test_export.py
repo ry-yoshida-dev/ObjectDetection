@@ -1,5 +1,6 @@
 import dataclasses
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +41,7 @@ def torch_settings(directory: Path, backend: DetectorBackend) -> DetectorSetting
     )
 
 
-def assert_same_detections(results: list[DetectionResult], expected: list[DetectionResult]) -> None:
+def assert_same_detections(results: Sequence[DetectionResult], expected: Sequence[DetectionResult]) -> None:
     for result, expected_result in zip(results, expected, strict=True):
         assert len(result) == len(expected_result)
         np.testing.assert_allclose(result.confidences, expected_result.confidences, atol=1e-4)

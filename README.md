@@ -2,7 +2,7 @@
 
 ## Overview
 
-`object_detection` puts closed-set object detectors behind one interface, so that models can be swapped and compared by changing configuration only. Application code calls one `ObjectDetector` and reads one `DetectionResult` type, with [Geometry](https://github.com/ry-yoshida-dev/Geometry) boxes in absolute pixels whose `box_format` (XYXY, XYWH, ...) says how they are laid out, kept as each model's post-processing produces them (XYXY for every current backend) and converted only when asked, confidences in `[0, 1]`, and every detection tied to a canonical dataset category (label set, contiguous index, dataset category id, name). Which model runs is decided by a `DetectorSettings`, normally loaded from a YAML [preset](src/object_detection/config/README.md).
+`object_detection` puts closed-set object detectors behind one interface, so that models can be swapped and compared by changing configuration only. Application code calls one `ObjectDetector` and reads one `DetectionBatch` (the packed detections of many images, also the sequence of each image's `DetectionResult`), with [Geometry](https://github.com/ry-yoshida-dev/Geometry) boxes in absolute pixels whose `box_format` (XYXY, XYWH, ...) says how they are laid out, kept as each model's post-processing produces them (XYXY for every current backend) and converted only when asked, confidences in `[0, 1]`, and every detection tied to a canonical dataset category (label set, contiguous index, dataset category id, name). Which model runs is decided by a `DetectorSettings`, normally loaded from a YAML [preset](src/object_detection/config/README.md).
 
 Checkpoints number their output columns differently: 80 contiguous COCO columns, 91 columns indexed by COCO category id with `N/A` or paper-only names at the gaps, or 366 Objects365 columns with a leading or trailing placeholder. A `CheckpointLabelMap` built from each checkpoint's `id2label` and checked against the canonical tables ([COCO, Objects365 v2, PASCAL VOC](src/object_detection/labels/README.md)) hides these differences, so placeholder columns are never reported and `class_names=("person",)` scores only the person column.
 
@@ -48,6 +48,9 @@ for detection in result:
     print(detection.category.category_id, detection.class_name, detection.confidence, detection.box.value)
 
 people = detector.detect_images(images, PostProcessing(confidence_threshold=0.3, class_names=("person",)))
+for result in people:  # one DetectionResult per image, viewing the packed arrays
+    print(result.image_size, len(result))
+crops = people.suppress(0.6).roi_boxes()  # whole batch at once: (N, 5) image index and corners
 ```
 
 Keep detections on the GPU, e.g. to crop people for a pose model with `torchvision.ops.roi_align`:
@@ -61,7 +64,7 @@ detector = dataclasses.replace(PresetCatalog.load(DetectorBackend.D_FINE, "small
 frames = frames_uint8.cuda()  # (B, 3, H, W) RGB uint8, e.g. decoded on the GPU
 people = detector.detect_tensors(frames, PostProcessing(class_names=("person",))).packed()  # one sync
 crops = roi_align(frames.float(), people.roi_boxes(), output_size=(256, 192), aligned=True)
-results = detector.detect_tensors(frames).to_results()  # NumPy results with one host transfer
+batch = detector.detect_tensors(frames).to_batch()  # NumPy DetectionBatch with one host transfer
 ```
 
 Check an intended use against the licensing before loading, with Hub access passed per call:
@@ -86,6 +89,52 @@ detector = settings.build(hub_settings=HubSettings(is_offline=True), use_policy=
 for requirement in detector.use_assessment.requirements:  # attribution of Apache-2.0 and of the COCO annotations
     print(requirement.license.short_title, requirement.obligation)
 print(PresetCatalog.licensing(DetectorBackend.RT_DETR, "r50vd").origin)
+```
+
+Build everything from one [Hydra](https://hydra.cc) config with `DetectionConfig`: each section maps one-to-one onto a dataclass (`detector` onto `DetectorSettings`, `hub` onto `hugging_face_account.HubConfig`, `use_policy` onto `license_kit.UsePolicyConfig`, `visualizer` onto `VisualizerConfig`), built strictly with [DictConfigHandler](https://github.com/ry-yoshida-dev/DictConfigHandler) (a float field needs a float, unknown keys fail). Only `detector` is required; the packaged presets are chosen in the defaults list:
+
+```yaml
+# conf/config.yaml
+defaults:
+  - config@_global_: d_fine/medium_coco  # any packaged preset, backend/name
+  - _self_
+
+hydra:
+  searchpath:
+    - pkg://object_detection
+
+hub:
+  credential: environment  # or stored, anonymous; tokens never go in config files
+  cache_directory: null
+  is_offline: false
+
+use_policy:  # optional: checked before anything is downloaded
+  intended_use: {is_commercial: true, is_research_only: false, is_used_for_ai_training: false, is_modified: false, is_combined: true, is_redistributed: true, is_offered_over_network: false}
+  is_unspecified_accepted: true
+
+visualizer:
+  style:
+    palette: {preset: okabe_ito}
+    fill_opacity: 0.18
+```
+
+```python
+import hydra
+from omegaconf import DictConfig
+
+from object_detection import DetectionConfig
+
+
+@hydra.main(config_path="conf", config_name="config", version_base=None)
+def main(cfg: DictConfig) -> None:
+    config = DetectionConfig.from_config(cfg)
+    detector = config.build()  # config.build(credential=GivenCredential(token)) for a token held in code
+    visualizer = config.build_visualizer()
+```
+
+```bash
+python app.py detector.post_processing.confidence_threshold=0.4 hub.is_offline=true
+python app.py config@_global_=rf_detr/base "detector.post_processing.class_names=[person]"
 ```
 
 Export an exportable backend once, then run it on ONNX Runtime:
@@ -122,6 +171,6 @@ drawing = DetectionVisualizer(DetectionStyle.filled()).draw(frame, result, chann
 japanese = DetectionVisualizer(DetectionStyle().with_font(Path("NotoSansCJK-Bold.ttc")))  # fonts covering CJK names
 ```
 
-Colors are stable per class (`ColorMode.BY_CLASS`), or per track id with `ColorMode.BY_INSTANCE` and `draw(..., track_ids=...)`.
+Colors are stable per class (`ColorMode.BY_CLASS`), or per track id with `ColorMode.BY_INSTANCE` and `draw(..., track_ids=...)`. Labels take the first free position of `DetectionStyle.label_placement` around each outline (above-left, then inside, then the other corners), more confident detections first, so they never cover each other.
 
 Weights are downloaded by `transformers` from the Hugging Face Hub and loaded from `safetensors` only; set `revision` in the settings to pin a commit.

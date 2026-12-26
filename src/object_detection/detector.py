@@ -11,7 +11,7 @@ from PIL import Image
 from .images import ImageInput, RgbConversion
 from .labels import LabelSet
 from .options import DetectorBackend, PostProcessing
-from .result import DetectionResult
+from .result import DetectionBatch, DetectionResult
 from .settings import DetectorSettings
 from .tensor_result import DetectionTensors
 
@@ -24,8 +24,10 @@ class ObjectDetector(ABC):
     settings, mini-batching, RGB conversion and the resolution of the classes to detect, so an unknown class name is
     rejected before any computation. How the model runs (PyTorch, ONNX Runtime, Triton) is up to each subclass.
 
-    ``detect_images`` returns NumPy ``DetectionResult``s on the host; ``detect_tensors`` takes image tensors and keeps
-    the detections on the device as ``DetectionTensors``, for pipelines whose next stage runs on the same GPU.
+    ``detect_images`` returns one NumPy ``DetectionBatch`` on the host, packed so that later steps (filtering,
+    suppression, crops for a second stage, writing) run once over every image; ``detect_tensors`` takes image tensors
+    and keeps the detections on the device as ``DetectionTensors``, for pipelines whose next stage runs on the same
+    GPU.
 
     Attributes
     ----------
@@ -87,7 +89,7 @@ class ObjectDetector(ABC):
     @abstractmethod
     def _detect_mini_batch(
         self, images: Sequence[Image.Image], post_processing: PostProcessing, class_indices: Int64Array | None
-    ) -> list[DetectionResult]:
+    ) -> DetectionBatch:
         """
         Detect objects in at most ``batch_size`` RGB images.
 
@@ -102,8 +104,8 @@ class ObjectDetector(ABC):
 
         Returns
         -------
-        list[DetectionResult]
-            One result per image, in input order, ordered by descending confidence.
+        DetectionBatch
+            Detections of every image, in input order, each image's ordered by descending confidence.
         """
 
     @abstractmethod
@@ -155,9 +157,9 @@ class ObjectDetector(ABC):
 
     def detect_images(
         self, images: Sequence[ImageInput], post_processing: PostProcessing | None = None
-    ) -> list[DetectionResult]:
+    ) -> DetectionBatch:
         """
-        Detect objects in many images, processed in mini-batches.
+        Detect objects in many images, processed in mini-batches, into one batch of detections.
 
         Parameters
         ----------
@@ -168,8 +170,8 @@ class ObjectDetector(ABC):
 
         Returns
         -------
-        list[DetectionResult]
-            One result per image, in input order.
+        DetectionBatch
+            Detections of every image, in input order; ``batch[i]`` is the ``DetectionResult`` of image ``i``.
 
         Raises
         ------
@@ -180,18 +182,46 @@ class ObjectDetector(ABC):
         """
         if not images:
             raise ValueError("images must contain at least one image.")
-        return list(self.iter_detect_images(images, post_processing))
+        return DetectionBatch.concatenate(list(self.iter_detect_batches(images, post_processing)))
+
+    def iter_detect_batches(
+        self, images: Iterable[ImageInput], post_processing: PostProcessing | None = None
+    ) -> Iterator[DetectionBatch]:
+        """
+        Detect objects in a stream of images, e.g. video frames, yielding the batch of each mini-batch as it is done.
+
+        Parameters
+        ----------
+        images : Iterable[ImageInput]
+            Input images of arbitrary sizes; consumed ``settings.batch_size`` at a time.
+        post_processing : PostProcessing | None
+            Post-processing of this call; None takes ``settings.post_processing``.
+
+        Returns
+        -------
+        Iterator[DetectionBatch]
+            One batch per mini-batch of at most ``settings.batch_size`` images, in input order.
+
+        Raises
+        ------
+        KeyError
+            If ``post_processing.class_names`` names a class the label set lacks; raised at the call. High-bit-depth
+            images raise ``ValueError`` while iterating.
+        """
+        options: PostProcessing = self.settings.post_processing if post_processing is None else post_processing
+        return self._iter_mini_batches(images, options, self.class_indices_of(options))
 
     def iter_detect_images(
         self, images: Iterable[ImageInput], post_processing: PostProcessing | None = None
     ) -> Iterator[DetectionResult]:
         """
-        Detect objects in a stream of images, e.g. video frames, reading one mini-batch at a time.
+        Detect objects in a stream of images, yielding the result of each image; ``iter_detect_batches`` yields the
+        mini-batches whole.
 
         Parameters
         ----------
         images : Iterable[ImageInput]
-            Input images of arbitrary sizes; consumed lazily.
+            Input images of arbitrary sizes; consumed one mini-batch at a time.
         post_processing : PostProcessing | None
             Post-processing of this call; None takes ``settings.post_processing``.
 
@@ -206,8 +236,8 @@ class ObjectDetector(ABC):
             If ``post_processing.class_names`` names a class the label set lacks; raised at the call. High-bit-depth
             images raise ``ValueError`` while iterating.
         """
-        options: PostProcessing = self.settings.post_processing if post_processing is None else post_processing
-        return self._iter_mini_batches(images, options, self.class_indices_of(options))
+        batches: Iterator[DetectionBatch] = self.iter_detect_batches(images, post_processing)
+        return (result for batch in batches for result in batch)
 
     def detect_tensors(
         self, images: torch.Tensor | Sequence[torch.Tensor], post_processing: PostProcessing | None = None
@@ -219,7 +249,7 @@ class ObjectDetector(ABC):
         Images are processed on the device the model runs on (or, for ONNX Runtime and Triton, where they are), so no
         pixel goes through the host. Ranking, thresholding and box scaling run on the device without waiting for it;
         what still waits is listed in the README of ``tensor_result``. The detections equal those of
-        ``detect_images`` on the same pixels: ``to_results`` turns them into ``DetectionResult``s.
+        ``detect_images`` on the same pixels: ``to_batch`` copies them to the host as a ``DetectionBatch``.
 
         Parameters
         ----------
@@ -278,9 +308,9 @@ class ObjectDetector(ABC):
 
     def _iter_mini_batches(
         self, images: Iterable[ImageInput], post_processing: PostProcessing, class_indices: Int64Array | None
-    ) -> Iterator[DetectionResult]:
+    ) -> Iterator[DetectionBatch]:
         for mini_batch in batched(images, self.settings.batch_size):
-            yield from self._detect_mini_batch(
+            yield self._detect_mini_batch(
                 [RgbConversion.convert(image) for image in mini_batch], post_processing, class_indices
             )
 

@@ -9,11 +9,9 @@ from image_drawing import (
     ChannelOrder,
     Drawer,
     FreeTypeTextRasterizer,
-    LabelPlacement,
     LabelStyle,
     PillowDrawer,
     StrokeAlignment,
-    VerticalAlignment,
 )
 from PIL import Image
 
@@ -21,16 +19,15 @@ from ..result import DetectionResult, ImageSize
 from .color_mode import ColorMode
 from .style import DetectionStyle
 
-_ABOVE: LabelPlacement = LabelPlacement(vertical=VerticalAlignment.BOTTOM, is_flipped_to_fit=False)
-_INSIDE: LabelPlacement = LabelPlacement(vertical=VerticalAlignment.TOP, is_flipped_to_fit=False)
-
 
 class DetectionVisualizer:
     """
     Draws the boxes and labels of detection results, sized relative to the image so they look alike at any
     resolution.
 
-    All outlines are drawn before all labels, so no outline crosses a label. Boxes are read in whatever format their
+    All outlines are drawn before all labels, so no outline crosses a label, and labels take the positions of
+    ``style.label_placement`` around the outlines, more confident detections first, so that labels do not cover each
+    other. Boxes are read in whatever format their
     ``geometry.Boxes2D`` holds and converted to corners only for drawing; their coordinates are continuous pixel
     coordinates, where the box ``(0, 0, W, H)`` covers the whole image.
     """
@@ -194,7 +191,7 @@ class DetectionVisualizer:
         names: tuple[str, ...] = result.label_set.names
         class_names: list[str] = [names[index] for index in result.class_indices[selected].tolist()]
         texts: list[str] = style.label_format.texts(class_names, confidences, selected_track_ids)
-        self._draw_labels(canvas, texts, pixels, line_widths, widths, heights, colors)
+        self._draw_labels(canvas, texts, pixels, line_widths, widths, heights, colors, confidences)
         return canvas
 
     def _colors(self, class_indices: Int64Array, positions: Int64Array, track_ids: Int64Array | None) -> UInt8Array:
@@ -255,6 +252,7 @@ class DetectionVisualizer:
         widths: Float64Array,
         heights: Float64Array,
         colors: UInt8Array,
+        confidences: Float64Array,
     ) -> None:
         if not any(texts):
             return
@@ -270,34 +268,33 @@ class DetectionVisualizer:
                 outward = np.zeros_like(line_widths)
             case StrokeAlignment.OUTSIDE:
                 outward = line_widths
-        # Anchoring at the outline's outer corner makes the plate flush with the outline.
-        anchors: Int64Array = pixels[:, :2] - outward[:, np.newaxis]
-        text_heights: Int64Array = np.array(
-            [
-                self._rasterizer(int(size)).rasterize(text).height if text else 0
-                for text, size in zip(texts, font_sizes, strict=True)
-            ],
-            dtype=np.int64,
-        )
-        is_above: BoolArray = anchors[:, 1] - (text_heights + 2 * vertical_paddings) + 1 >= 0
-        text_colors: UInt8Array = style.text_color.for_plates(colors)
-        keys: Float64Array = np.stack(
-            [font_sizes, horizontal_paddings, vertical_paddings, is_above.astype(np.int64)], axis=1
+        # Placing labels around the outline's outer bounds makes each plate flush with its outline.
+        outer_boxes: Float64Array = (
+            pixels + np.concatenate([-outward[:, np.newaxis], outward[:, np.newaxis]], axis=1).repeat(2, axis=1)
         ).astype(np.float64)
-        for run in self._runs(keys):
+        text_colors: UInt8Array = style.text_color.for_backgrounds(colors)
+        keys: Float64Array = np.stack([font_sizes, horizontal_paddings, vertical_paddings], axis=1).astype(np.float64)
+        # One call per label size places those labels by confidence; labels of earlier calls stay on the canvas for
+        # later ones to avoid, so labels of every size stay clear of each other.
+        _, groups = np.unique(keys, axis=0, return_inverse=True)
+        for group in range(int(groups.max()) + 1):
+            members: Int64Array = np.flatnonzero(groups.reshape(-1) == group).astype(np.int64)
+            member_list: list[int] = members.tolist()
+            first: int = member_list[0]
             label_style: LabelStyle = LabelStyle(
-                rasterizer=self._rasterizer(int(font_sizes[run.start])),
+                rasterizer=self._rasterizer(int(font_sizes[first])),
                 plate_opacity=style.plate_opacity,
-                horizontal_padding=int(horizontal_paddings[run.start]),
-                vertical_padding=int(vertical_paddings[run.start]),
-                placement=_ABOVE if bool(is_above[run.start]) else _INSIDE,
+                horizontal_padding=int(horizontal_paddings[first]),
+                vertical_padding=int(vertical_paddings[first]),
+                box_placement=style.label_placement,
             )
-            canvas.draw_labels(
-                texts[run],
-                anchors[run].astype(np.float64),
+            canvas.draw_box_labels(
+                [texts[member] for member in member_list],
+                outer_boxes[members],
                 label_style,
-                plate_colors=colors[run],
-                text_colors=text_colors[run],
+                plate_colors=colors[members],
+                text_colors=text_colors[members],
+                priorities=confidences[members],
             )
 
     def _rasterizer(self, size: int) -> FreeTypeTextRasterizer:

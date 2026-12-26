@@ -8,7 +8,7 @@ from torchvision.ops import batched_nms
 
 from ...labels import CheckpointLabelMap
 from ...options import PostProcessing
-from ...result import DetectionResult, ImageSize
+from ...result import DetectionBatch, ImageSize
 from ...tensor_result import DetectionTensors
 from .class_scoring import ClassScoring
 
@@ -62,9 +62,9 @@ class QueryDecoder:
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> list[DetectionResult]:
+    ) -> DetectionBatch:
         """
-        Decode the outputs of one forward pass into results on the host.
+        Decode the outputs of one forward pass into a batch on the host.
 
         Parameters
         ----------
@@ -81,15 +81,15 @@ class QueryDecoder:
 
         Returns
         -------
-        list[DetectionResult]
-            One result per image, ordered by descending confidence, with XYXY boxes clipped to the image.
+        DetectionBatch
+            Detections of every image, each image's by descending confidence, with XYXY boxes clipped to the image.
 
         Raises
         ------
         ValueError
             If the shapes disagree with each other, the image sizes or the label map.
         """
-        return self.decode_tensors(logits, pred_boxes, image_sizes, post_processing, class_indices).to_results()
+        return self.decode_tensors(logits, pred_boxes, image_sizes, post_processing, class_indices).to_batch()
 
     def decode_tensors(
         self,

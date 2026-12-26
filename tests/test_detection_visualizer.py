@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from array_type import BoolArray, Float64Array, Int64Array, UInt8Array
+from color import CategoricalPalette, PalettePreset
 from geometry import Box2DFormat
 from image_drawing import ChannelOrder, DrawingBackend
 from PIL import Image
@@ -10,13 +11,13 @@ from PIL import Image
 from object_detection import DatasetLabelSet, DetectionResult, ImageSize, LabelSet
 from object_detection.visualization import (
     ColorMode,
-    ColorPalette,
     DetectionStyle,
     DetectionVisualizer,
     LabelFormat,
     ScaledLength,
 )
 
+VIVID: CategoricalPalette = CategoricalPalette.from_preset(PalettePreset.VIVID)
 COCO: LabelSet = DatasetLabelSet.COCO.label_set
 GRAY: tuple[int, int, int] = (128, 128, 128)
 CJK_FONT: Path = Path("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc")
@@ -59,7 +60,7 @@ def test_draws_pil_images_without_touching_the_input() -> None:
     assert isinstance(drawn, Image.Image)
     assert drawn.size == image.size
     assert pixel(image, 20, 150) == GRAY
-    person: list[int] = ColorPalette.vivid().rgb[0].tolist()
+    person: list[int] = VIVID.rgb[0].tolist()
     assert list(pixel(drawn, 20, 150)) == person
     assert list(pixel(drawn, 199, 150)) == person
     assert pixel(drawn, 100, 150) == GRAY
@@ -86,8 +87,8 @@ def test_opencv_backend_draws_the_same_boxes_and_labels() -> None:
 def test_label_sits_above_the_box_or_inside_when_clipped_at_the_top() -> None:
     style: DetectionStyle = DetectionStyle(label_format=LabelFormat(is_confidence_shown=False))
     drawn: Image.Image = DetectionVisualizer(style).draw(gray_image(), make_result())
-    car: list[int] = ColorPalette.vivid().rgb[2].tolist()
-    person: list[int] = ColorPalette.vivid().rgb[0].tolist()
+    car: list[int] = VIVID.rgb[2].tolist()
+    person: list[int] = VIVID.rgb[0].tolist()
     # The car box starts at row 100; its plate ends on that row and starts at its left edge.
     assert list(pixel(drawn, 62, 99)) == car
     assert pixel(drawn, 62, 110) == GRAY
@@ -129,12 +130,12 @@ def test_threshold_and_empty_results_draw_nothing() -> None:
 def test_small_boxes_are_drawn_over_large_ones() -> None:
     style: DetectionStyle = DetectionStyle(fill_opacity=1.0, label_format=LabelFormat(is_class_name_shown=False))
     drawn: Image.Image = DetectionVisualizer(style).draw(gray_image(), make_result())
-    car: list[int] = ColorPalette.vivid().rgb[2].tolist()
+    car: list[int] = VIVID.rgb[2].tolist()
     assert list(pixel(drawn, 100, 150)) == car
 
 
 def test_color_modes() -> None:
-    palette: ColorPalette = ColorPalette.vivid()
+    palette: CategoricalPalette = VIVID
     track_ids: Int64Array = np.array([5, 6, 7, 8], dtype=np.int64)
     by_instance: Image.Image = DetectionVisualizer(DetectionStyle(color_mode=ColorMode.BY_INSTANCE)).draw(
         gray_image(), make_result(), track_ids=track_ids
@@ -150,7 +151,7 @@ def test_color_modes() -> None:
 def test_confidence_fades_outlines() -> None:
     style: DetectionStyle = DetectionStyle(is_opacity_by_confidence=True, minimum_opacity=0.0)
     drawn: Image.Image = DetectionVisualizer(style).draw(gray_image(), make_result())
-    dog: Float64Array = ColorPalette.vivid().rgb[16].astype(np.float64)
+    dog: Float64Array = VIVID.rgb[16].astype(np.float64)
     expected: Float64Array = 0.3 * dog + 0.7 * 128.0
     np.testing.assert_allclose(pixel(drawn, 240, 230), expected, atol=1.0)
 

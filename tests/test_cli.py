@@ -14,6 +14,7 @@ from PIL import Image
 
 from object_detection import (
     DatasetLabelSet,
+    DetectionBatch,
     DetectionResult,
     DetectorBackend,
     DetectorSettings,
@@ -38,8 +39,8 @@ class StubDetector(ObjectDetector):
 
     def _detect_mini_batch(
         self, images: Sequence[Image.Image], post_processing: PostProcessing, class_indices: Int64Array | None
-    ) -> list[DetectionResult]:
-        return [
+    ) -> DetectionBatch:
+        results: list[DetectionResult] = [
             DetectionResult.from_xyxy(
                 xyxy=np.array([[0.0, 0.0, image.width / 2, image.height / 2]]),
                 confidences=np.array([0.75]),
@@ -49,6 +50,7 @@ class StubDetector(ObjectDetector):
             )
             for image in images
         ]
+        return DetectionBatch.from_results(results)
 
     def _detect_tensor_mini_batch(
         self, images: Sequence[torch.Tensor], post_processing: PostProcessing, class_indices: Int64Array | None

@@ -1,0 +1,141 @@
+from pathlib import Path
+
+import pytest
+from dictconfig_handler import DictConfigHandler
+from hugging_face_account import AccessToken, CredentialSource, GivenCredential, HubSettings, StoredCredential
+from hydra import compose, initialize_config_dir
+from license_kit import Permission, UsePolicy
+from omegaconf import DictConfig, OmegaConf
+
+import object_detection
+from object_detection import (
+    CheckpointLicensing,
+    DetectionConfig,
+    DetectorBackend,
+    DetectorSettings,
+    ObjectDetector,
+    PresetCatalog,
+)
+
+PRESET_PATHS: list[Path] = sorted((Path(object_detection.__file__).parent / "config").glob("*/*.yaml"))
+APPLICATION_CONFIG: str = """\
+defaults:
+  - config@_global_: d_fine/medium_coco
+  - _self_
+
+hydra:
+  searchpath:
+    - pkg://object_detection
+
+hub:
+  credential: stored
+  is_offline: false
+
+visualizer:
+  style:
+    palette:
+      preset: okabe_ito
+    fill_opacity: 0.2
+"""
+USE_POLICY: dict[str, object] = {
+    "intended_use": {
+        "is_commercial": True,
+        "is_research_only": False,
+        "is_used_for_ai_training": False,
+        "is_modified": False,
+        "is_combined": True,
+        "is_redistributed": True,
+        "is_offered_over_network": False,
+    },
+    "is_unspecified_accepted": True,
+}
+
+
+def compose_config(directory: Path, overrides: list[str], extra_sections: str = "") -> DictConfig:
+    (directory / "config.yaml").write_text(APPLICATION_CONFIG + extra_sections, encoding="utf-8")
+    with initialize_config_dir(config_dir=str(directory), version_base=None):
+        return compose(config_name="config", overrides=overrides)
+
+
+@pytest.mark.parametrize("path", PRESET_PATHS, ids=lambda path: f"{path.parent.name}/{path.stem}")
+def test_every_preset_builds_through_dictconfig_handler(path: Path) -> None:
+    cfg: object = OmegaConf.load(path)
+    assert isinstance(cfg, DictConfig)
+    settings: DetectorSettings = DictConfigHandler(cfg=cfg).build_dataclass(DetectorSettings, key="detector")
+    assert settings == PresetCatalog.load(DetectorBackend(path.parent.name), path.stem)
+
+
+def test_hydra_composes_a_preset_with_command_line_overrides(tmp_path: Path) -> None:
+    cfg: DictConfig = compose_config(
+        tmp_path,
+        [
+            "config@_global_=rf_detr/base",
+            "detector.post_processing.confidence_threshold=0.4",
+            "detector.post_processing.class_names=[person,car]",
+            "hub.is_offline=true",
+        ],
+    )
+    config: DetectionConfig = DetectionConfig.from_config(cfg)
+    assert config.detector.backend is DetectorBackend.RF_DETR
+    assert config.detector.weights_path == "Roboflow/rf-detr-base"
+    assert config.detector.post_processing.confidence_threshold == 0.4
+    assert config.detector.post_processing.class_names == ("person", "car")
+    assert config.hub.credential is CredentialSource.STORED
+    assert config.hub.is_offline
+    assert config.use_policy is None
+    assert config.visualizer.style.fill_opacity == 0.2
+
+
+def test_integer_where_a_float_belongs_is_a_config_error(tmp_path: Path) -> None:
+    cfg: DictConfig = compose_config(tmp_path, ["detector.post_processing.confidence_threshold=1"])
+    with pytest.raises(TypeError, match="confidence_threshold"):
+        DetectionConfig.from_config(cfg)
+
+
+def test_build_passes_hub_settings_and_use_policy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    received: list[tuple[HubSettings | None, UsePolicy | None]] = []
+
+    def build(
+        settings: DetectorSettings,
+        *,
+        hub_settings: HubSettings | None = None,
+        use_policy: UsePolicy | None = None,
+        licensing: CheckpointLicensing | None = None,
+    ) -> ObjectDetector:
+        del settings, licensing
+        received.append((hub_settings, use_policy))
+        raise RuntimeError("stopped before loading")
+
+    monkeypatch.setattr(DetectorSettings, "build", build)
+    cfg: DictConfig = compose_config(
+        tmp_path, ["hub.is_offline=true"], OmegaConf.to_yaml(OmegaConf.create({"use_policy": USE_POLICY}))
+    )
+    config: DetectionConfig = DetectionConfig.from_config(cfg)
+    with pytest.raises(RuntimeError, match="stopped"):
+        config.build()
+    given: GivenCredential = GivenCredential(AccessToken("hf_from_vault"))
+    with pytest.raises(RuntimeError, match="stopped"):
+        config.build(credential=given)
+    (hub, policy), (hub_with_token, _) = received
+    assert hub == HubSettings(credential=StoredCredential(), is_offline=True)
+    assert hub_with_token is not None and hub_with_token.credential == given
+    assert policy is not None
+    assert policy.accepted_permissions == frozenset({Permission.ALLOWED, Permission.UNSPECIFIED})
+
+
+def test_sections_live_under_any_keys() -> None:
+    cfg: DictConfig = OmegaConf.create(
+        {"models": {"people": {"backend": "detr", "weights_path": "facebook/detr-resnet-50"}}}
+    )
+    config: DetectionConfig = DetectionConfig.from_config(cfg, detector_key="models.people", hub_key="models.hub")
+    assert config.detector.backend is DetectorBackend.DETR
+    assert config.hub.is_offline is False
+    with pytest.raises(KeyError, match="detector"):
+        DetectionConfig.from_config(cfg)
+
+
+def test_visualizer_section_builds_the_visualizer(tmp_path: Path) -> None:
+    config: DetectionConfig = DetectionConfig.from_config(compose_config(tmp_path, []))
+    style = config.build_visualizer().style
+    assert style.fill_opacity == 0.2
+    assert len(style.palette.colors) == 7

@@ -106,8 +106,9 @@ def test_explicit_format_conversion() -> None:
     np.testing.assert_allclose(xyxy.boxes.value, xywh.xyxy)
     assert xyxy.with_box_format(Box2DFormat.TLBR) is xyxy
     np.testing.assert_allclose(xywh.boxes.to_format(Box2DFormat.CXCYWH)[0], [20, 20, 20, 20])
-    with pytest.raises(ValueError, match="Unsupported"):
-        xywh.with_box_format(Box2DFormat.CXCYWH)
+    centers: DetectionResult = xywh.with_box_format(Box2DFormat.CXCYWH)
+    assert centers.box_format is Box2DFormat.UVWH
+    np.testing.assert_allclose(centers.xyxy, xywh.xyxy)
 
 
 def test_empty_result_of_a_given_format() -> None:

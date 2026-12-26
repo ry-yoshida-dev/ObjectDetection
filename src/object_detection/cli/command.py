@@ -7,7 +7,6 @@ from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar, TextIO
 
-from array_type import NumericArray
 from geometry import Box2DFormat
 from hugging_face_account import HubSettings
 from inference_engine import Device, Precision
@@ -15,7 +14,7 @@ from inference_engine import Device, Precision
 from ..labels import DatasetLabelSet
 from ..options import DetectorBackend, PostProcessing
 from ..preset_catalog import PresetCatalog
-from ..result import DetectionResult
+from ..result import DetectionBatch
 from ..settings import DetectorSettings
 from .image_file_stream import ImageFileStream
 from .image_files import ImageFiles
@@ -91,11 +90,14 @@ class DetectCommand:
             cache_directory=namespace.hub_cache_directory, is_offline=bool(namespace.offline)
         )
         box_format: Box2DFormat | None = None if namespace.box_format is None else Box2DFormat(namespace.box_format)
-        for result in settings.build(hub_settings=hub_settings).iter_detect_images(images):
-            path: Path = images.pending_paths.popleft()
-            document: str = json.dumps(cls._document(path, result, box_format), indent=2, ensure_ascii=False)
-            (output_directory / f"{path.stem}.json").write_text(document + "\n", encoding="utf-8")
-            output.write(cls._summary(path, result))
+        for batch in settings.build(hub_settings=hub_settings).iter_detect_batches(images):
+            paths: list[Path] = [images.pending_paths.popleft() for _ in range(len(batch))]
+            for path, document in zip(paths, cls._documents(paths, batch, box_format), strict=True):
+                text: str = json.dumps(document, indent=2, ensure_ascii=False)
+                (output_directory / f"{path.stem}.json").write_text(text + "\n", encoding="utf-8")
+            output.write(
+                "".join(cls._summary(path, result.class_names) for path, result in zip(paths, batch, strict=True))
+            )
             output.flush()
         if images.skipped_paths:
             warnings.write(f"skipped {len(images.skipped_paths)} of {len(image_paths)} image files.\n")
@@ -186,40 +188,40 @@ class DetectCommand:
             raise ValueError(f"images would overwrite each other's output, sharing the names {repeated_stems}.")
 
     @staticmethod
-    def _document(path: Path, result: DetectionResult, box_format: Box2DFormat | None) -> dict[str, object]:
-        written_format: Box2DFormat = result.box_format if box_format is None else box_format
-        boxes: NumericArray = result.boxes.to_format(written_format)
-        detections: list[dict[str, object]] = [
-            {
-                "class_name": name,
-                "class_index": index,
-                "category_id": category_id,
-                "confidence": confidence,
-                "box": box,
-            }
-            for name, index, category_id, confidence, box in zip(
-                result.class_names,
-                result.class_indices.tolist(),
-                result.category_ids.tolist(),
-                result.confidences.tolist(),
-                boxes.tolist(),
-                strict=True,
-            )
+    def _documents(
+        paths: Sequence[Path], batch: DetectionBatch, box_format: Box2DFormat | None
+    ) -> list[dict[str, object]]:
+        # Every field is converted and listed once for the whole mini-batch, then cut into the rows of each image.
+        written_format: Box2DFormat = batch.box_format if box_format is None else box_format
+        written: DetectionBatch = batch.with_box_format(written_format)
+        columns: list[tuple[str, list[object]]] = [
+            ("class_name", list(written.class_names)),
+            ("class_index", written.class_indices.tolist()),
+            ("category_id", written.category_ids.tolist()),
+            ("confidence", written.confidences.tolist()),
+            ("box", written.box_values.tolist()),
         ]
-        return {
-            "image": str(path),
-            "width": result.image_size.width,
-            "height": result.image_size.height,
-            "label_set": result.label_set.name,
-            "box_format": written_format.value,
-            "detections": detections,
-        }
+        offsets: list[int] = written.offsets.tolist()
+        return [
+            {
+                "image": str(path),
+                "width": image_size.width,
+                "height": image_size.height,
+                "label_set": written.label_set.name,
+                "box_format": written_format.value,
+                "detections": [
+                    {name: values[row] for name, values in columns}
+                    for row in range(offsets[position], offsets[position + 1])
+                ],
+            }
+            for position, (path, image_size) in enumerate(zip(paths, written.image_sizes, strict=True))
+        ]
 
     @staticmethod
-    def _summary(path: Path, result: DetectionResult) -> str:
-        counts: Counter[str] = Counter(result.class_names)
+    def _summary(path: Path, class_names: Sequence[str]) -> str:
+        counts: Counter[str] = Counter(class_names)
         listed: str = ", ".join(f"{count} {name}" for name, count in counts.most_common())
-        return f"{path}: {len(result)} detections{f' ({listed})' if listed else ''}\n"
+        return f"{path}: {len(class_names)} detections{f' ({listed})' if listed else ''}\n"
 
     @classmethod
     def _write_presets(cls, output: TextIO) -> None:

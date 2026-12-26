@@ -11,7 +11,7 @@ from PIL import Image
 from ...detector import ObjectDetector
 from ...labels import CheckpointLabelMap, LabelSet
 from ...options import DetectorBackend, PostProcessing
-from ...result import DetectionResult, ImageSize
+from ...result import DetectionBatch, ImageSize
 from ...settings import DetectorSettings
 from ...tensor_result import DetectionTensors
 from .checkpoint_config import CheckpointConfig
@@ -157,9 +157,9 @@ class DetrDetector(ObjectDetector):
 
     def _detect_mini_batch(
         self, images: Sequence[Image.Image], post_processing: PostProcessing, class_indices: Int64Array | None
-    ) -> list[DetectionResult]:
+    ) -> DetectionBatch:
         image_sizes: list[ImageSize] = [ImageSize.from_image(image) for image in images]
-        return self._detect(images, image_sizes, post_processing, class_indices).to_results()
+        return self._detect(images, image_sizes, post_processing, class_indices).to_batch()
 
     def _detect_tensor_mini_batch(
         self, images: Sequence[torch.Tensor], post_processing: PostProcessing, class_indices: Int64Array | None

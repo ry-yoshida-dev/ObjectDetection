@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-19T09:40:21.220604Z"
+exclude-newer = "2026-12-19T10:10:38.427515Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -192,6 +192,12 @@ sdist = { url = "https://files.pythonhosted.org/packages/5f/56/a8120250d128bed16
 wheels = [
     { url = "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl", hash = "sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0", size = 13427, upload-time = "2026-07-23T20:16:12.938Z" },
 ]
+
+[[package]]
+name = "antlr4-python3-runtime"
+version = "4.9.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/38/7859ff46355f76f8d19459005ca000b6e7012f2f1ca597746cbcd1fbfe5e/antlr4-python3-runtime-4.9.3.tar.gz", hash = "sha256:f224469b4168294902bb1efa80a8bf7855f24c99aef99cbefc1bcd3cce77881b", size = 117034, upload-time = "2021-11-06T17:52:23.524Z" }
 
 [[package]]
 name = "anyio"
@@ -428,7 +434,7 @@ wheels = [
 [[package]]
 name = "color"
 version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/Color.git#e3358a06feba099ea00918f3caea42fbea0c36ef" }
+source = { git = "https://github.com/ry-yoshida-dev/Color.git#9daddc25c5289d0d2e044ffb7acc12f7e9551141" }
 dependencies = [
     { name = "numpy" },
     { name = "typing-extensions" },
@@ -514,6 +520,15 @@ name = "dataclass-initializer"
 version = "0.1.0"
 source = { git = "https://github.com/ry-yoshida-dev/DataclassInitializer.git#098d2020553ee63033df2eb523317ad6cd03c73c" }
 dependencies = [
+    { name = "omegaconf" },
+]
+
+[[package]]
+name = "dictconfig-handler"
+version = "0.1.0"
+source = { git = "https://github.com/ry-yoshida-dev/DictConfigHandler.git#96b0b584648362812e3e9eb847f93c3fbbb1a67f" }
+dependencies = [
+    { name = "dataclass-initializer" },
     { name = "omegaconf" },
 ]
 
@@ -635,8 +650,8 @@ wheels = [
 
 [[package]]
 name = "geometry"
-version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/Geometry.git?rev=v0.1.0#99e9a85fdaaf0fd7754bcb04791e9eeb44905f95" }
+version = "0.2.0"
+source = { git = "https://github.com/ry-yoshida-dev/Geometry.git?rev=v0.2.0#cd1594484b91bfb87d1145d9e16d6a5e6df77ad7" }
 dependencies = [
     { name = "array-type" },
     { name = "cartesian-axis-3d" },
@@ -861,7 +876,7 @@ wheels = [
 [[package]]
 name = "handedness-rotation"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/HandednessRotation.git?rev=v0.1.0#a1071ffb3921a15c541040f26cdc351bc22a04b0" }
+source = { git = "https://github.com/ry-yoshida-dev/HandednessRotation.git#357661ac46c1b4a72cdd05a10c38f9928f5b1b27" }
 dependencies = [
     { name = "array-type" },
     { name = "cartesian-axis-3d" },
@@ -937,7 +952,7 @@ wheels = [
 [[package]]
 name = "hugging-face-account"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/HuggingFaceAccount.git#efe2ab64225e303b2f0dcb63dd0039aadf3e5b3a" }
+source = { git = "https://github.com/ry-yoshida-dev/HuggingFaceAccount.git#00be06e5b848f031acc5b59d3ba99fb998a32afb" }
 dependencies = [
     { name = "httpx2" },
     { name = "huggingface-hub" },
@@ -964,6 +979,20 @@ wheels = [
 ]
 
 [[package]]
+name = "hydra-core"
+version = "1.3.8"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "antlr4-python3-runtime" },
+    { name = "omegaconf" },
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7c/1d/e1ad315ca93f1b090b0782942535fea8344e8b2d749c92117b2bf45f4407/hydra_core-1.3.8.tar.gz", hash = "sha256:18d5dfb841734a936507e75e7b8390b406ed22494f7fb8b4b7b7c122102de3d5", size = 3278858, upload-time = "2026-10-25T13:42:22.491Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/13/69/8e5cf7ad847538fc180fbd06e8442b8bede53ee4852458a16e24231395e9/hydra_core-1.3.8-py3-none-any.whl", hash = "sha256:d5f184c291691cba835c7f04bc4e36270ad88b1d7e394a3712f5af084c30b394", size = 168949, upload-time = "2026-10-25T13:42:20.959Z" },
+]
+
+[[package]]
 name = "idna"
 version = "3.22"
 source = { registry = "https://pypi.org/simple" }
@@ -987,7 +1016,7 @@ dependencies = [
 [[package]]
 name = "image-drawing"
 version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/ImageDrawing.git#de682b367ec43d8f77c9d2a895014f4a88024ec0" }
+source = { git = "https://github.com/ry-yoshida-dev/ImageDrawing.git#601bdcac494a2edf0d9289d00a9dc056513bfb57" }
 dependencies = [
     { name = "array-type" },
     { name = "color" },
@@ -1205,7 +1234,7 @@ wheels = [
 [[package]]
 name = "license-kit"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/License.git#76270e79165d468b9ce272ac16f87fc544505707" }
+source = { git = "https://github.com/ry-yoshida-dev/License.git#7e42831673bab53bc2a0c937a3fbf0ab5d329920" }
 
 [[package]]
 name = "markdown-it-py"
@@ -1847,6 +1876,7 @@ source = { editable = "." }
 dependencies = [
     { name = "array-type" },
     { name = "dataclass-initializer" },
+    { name = "dictconfig-handler" },
     { name = "geometry" },
     { name = "hugging-face-account" },
     { name = "image-container" },
@@ -1854,6 +1884,7 @@ dependencies = [
     { name = "inference-engine" },
     { name = "license-kit" },
     { name = "numpy" },
+    { name = "omegaconf" },
     { name = "pillow" },
     { name = "pyyaml" },
     { name = "torch" },
@@ -1864,6 +1895,7 @@ dependencies = [
 [package.optional-dependencies]
 dev = [
     { name = "basedpyright" },
+    { name = "hydra-core" },
     { name = "inference-engine", extra = ["onnx", "triton"] },
     { name = "mypy" },
     { name = "pytest" },
@@ -1885,8 +1917,10 @@ requires-dist = [
     { name = "array-type", git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=9000dfb88da405c2bff976895afdfff6a76096b4" },
     { name = "basedpyright", marker = "extra == 'dev'", specifier = ">=1.20" },
     { name = "dataclass-initializer", git = "https://github.com/ry-yoshida-dev/DataclassInitializer.git" },
-    { name = "geometry", git = "https://github.com/ry-yoshida-dev/Geometry.git?rev=v0.1.0" },
+    { name = "dictconfig-handler", git = "https://github.com/ry-yoshida-dev/DictConfigHandler.git" },
+    { name = "geometry", git = "https://github.com/ry-yoshida-dev/Geometry.git?rev=v0.2.0" },
     { name = "hugging-face-account", git = "https://github.com/ry-yoshida-dev/HuggingFaceAccount.git" },
+    { name = "hydra-core", marker = "extra == 'dev'", specifier = ">=1.3" },
     { name = "image-container", git = "https://github.com/ry-yoshida-dev/ImageContainer.git" },
     { name = "image-drawing", git = "https://github.com/ry-yoshida-dev/ImageDrawing.git" },
     { name = "inference-engine", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git" },
@@ -1896,6 +1930,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "object-detection", extras = ["onnx", "triton"], marker = "extra == 'dev'" },
+    { name = "omegaconf", specifier = ">=2.3" },
     { name = "pillow", specifier = ">=10.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -1910,14 +1945,15 @@ provides-extras = ["onnx", "triton", "timm", "dev"]
 
 [[package]]
 name = "omegaconf"
-version = "2.4.0"
+version = "2.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "antlr4-python3-runtime" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cc/10/1cabf3188a4d9684a06568c7fd76f9536eede625733c8399cf1f5337b83e/omegaconf-2.4.0.tar.gz", hash = "sha256:7e219a70bea371da250285b9c01c7db027bc421722799c2cc4ff14bc4a2a753b", size = 3544508, upload-time = "2026-10-09T12:44:02.326Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ce/3d/e4b57b8d9008c6ebe0d5eff901f91d5700cf7bdb8c8863df817463a7fd5e/omegaconf-2.3.1.tar.gz", hash = "sha256:e5e7de64aeebeddaf8e6d3f7a783b32ac2a01c0fbd9c878012caecb891a1f42a", size = 3298472, upload-time = "2026-06-11T05:05:12.885Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/bd/0d9f8247b0819385213d09564eda5c52d3673313c2414d51f72883ec24cd/omegaconf-2.4.0-py3-none-any.whl", hash = "sha256:f141a664c777582405e3cc6e0545ecc79429e79f844995b1a6e71c35946a025c", size = 254152, upload-time = "2026-10-09T12:43:59.764Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/0e/152509871bf30df6fc38569f52a2db9b55dd41aae957adae50a053ac7778/omegaconf-2.3.1-py3-none-any.whl", hash = "sha256:3d701d14e9a8828f1edd28bb70b725908b34277cdd72cf7d6a83f94dadc6b6a0", size = 79502, upload-time = "2026-06-11T05:05:09.954Z" },
 ]
 
 [[package]]

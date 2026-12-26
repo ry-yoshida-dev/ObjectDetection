@@ -142,6 +142,18 @@ class DetectionResult:
         return self.boxes.box_format
 
     @property
+    def box_values(self) -> Float64Array:
+        """
+        Box coordinates in ``box_format``.
+
+        Returns
+        -------
+        Float64Array
+            Boxes, shape (N, 4).
+        """
+        return np.asarray(self.boxes.value, dtype=np.float64).reshape(-1, 4)
+
+    @property
     def xyxy(self) -> Float64Array:
         """
         Boxes as absolute corner coordinates, converted explicitly when they are held in another format.
@@ -164,18 +176,12 @@ class DetectionResult:
         Parameters
         ----------
         box_format : Box2DFormat
-            Target format; ``geometry.Boxes2D`` holds ``XYXY`` and ``XYWH`` (and their aliases). For other formats,
-            convert the array with ``boxes.to_format``.
+            Target format; aliases such as ``CXCYWH`` are held as their canonical format.
 
         Returns
         -------
         DetectionResult
             This result itself when the boxes already have that format, else a converted copy.
-
-        Raises
-        ------
-        ValueError
-            If ``geometry.Boxes2D`` cannot hold ``box_format``.
         """
         if box_format.standardize_format() is self.box_format.standardize_format():
             return self

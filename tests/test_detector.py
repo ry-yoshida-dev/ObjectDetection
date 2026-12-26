@@ -1,5 +1,6 @@
 import dataclasses
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ from tiny_checkpoints import build_model, save_processor
 
 from object_detection import (
     DatasetLabelSet,
+    DetectionBatch,
     DetectionResult,
     DetectorBackend,
     DetectorSettings,
@@ -46,7 +48,7 @@ def coco_settings(directory: Path, backend: DetectorBackend) -> DetectorSettings
     )
 
 
-def assert_same_detections(results: list[DetectionResult], expected: list[DetectionResult]) -> None:
+def assert_same_detections(results: Sequence[DetectionResult], expected: Sequence[DetectionResult]) -> None:
     for result, expected_result in zip(results, expected, strict=True):
         assert len(result) == len(expected_result)
         np.testing.assert_allclose(result.confidences, expected_result.confidences, atol=1e-5)
@@ -61,7 +63,7 @@ def test_every_backend_detects_in_coco_categories(
     detector: ObjectDetector = coco_settings(checkpoint_factory(backend, coco_labels_of(backend)), backend).build()
     assert isinstance(detector, DetrDetector)
     assert detector.label_set is DatasetLabelSet.COCO.label_set
-    results: list[DetectionResult] = detector.detect_images(images())
+    results: DetectionBatch = detector.detect_images(images())
     assert [result.image_size.width for result in results] == [80, 40, 80]
     for result in results:
         assert 0 < len(result) <= 8
@@ -73,7 +75,7 @@ def test_every_backend_detects_in_coco_categories(
 @pytest.mark.parametrize("backend", [DetectorBackend.D_FINE, DetectorBackend.DETR, DetectorBackend.YOLOS])
 def test_results_do_not_depend_on_the_batch(checkpoint_factory: CheckpointFactory, backend: DetectorBackend) -> None:
     detector: ObjectDetector = coco_settings(checkpoint_factory(backend, coco_labels_of(backend)), backend).build()
-    batched: list[DetectionResult] = detector.detect_images(images())
+    batched: DetectionBatch = detector.detect_images(images())
     one_by_one: list[DetectionResult] = [detector.detect(image) for image in images()]
     assert_same_detections(batched, one_by_one)
 
@@ -82,7 +84,7 @@ def test_streams_and_containers_give_the_same_detections(checkpoint_factory: Che
     detector: ObjectDetector = coco_settings(
         checkpoint_factory(DetectorBackend.RT_DETR, "contiguous_coco_darknet_names"), DetectorBackend.RT_DETR
     ).build()
-    expected: list[DetectionResult] = detector.detect_images(images())
+    expected: DetectionBatch = detector.detect_images(images())
     bgr_containers = [
         ImageContainer.register(
             image=np.ascontiguousarray(np.asarray(image.convert("RGB"))[..., ::-1]), channel_order=ChannelOrder.BGR
@@ -90,6 +92,20 @@ def test_streams_and_containers_give_the_same_detections(checkpoint_factory: Che
         for image in images()
     ]
     assert_same_detections(list(detector.iter_detect_images(iter(bgr_containers))), expected)
+
+
+def test_mini_batches_stream_as_batches(checkpoint_factory: CheckpointFactory) -> None:
+    settings: DetectorSettings = coco_settings(
+        checkpoint_factory(DetectorBackend.D_FINE, coco_labels_of(DetectorBackend.D_FINE)), DetectorBackend.D_FINE
+    )
+    detector: ObjectDetector = dataclasses.replace(settings, batch_size=2).build()
+    expected: DetectionBatch = detector.detect_images(images())
+    batches: list[DetectionBatch] = list(detector.iter_detect_batches(iter(images())))
+    assert [len(batch) for batch in batches] == [2, 1]
+    joined: DetectionBatch = DetectionBatch.concatenate(batches)
+    np.testing.assert_array_equal(joined.offsets, expected.offsets)
+    np.testing.assert_array_equal(joined.box_values, expected.box_values)
+    assert_same_detections(joined, detector.detect_images(images()).to_results())
 
 
 def test_class_filter_of_settings_and_of_a_call(checkpoint_factory: CheckpointFactory) -> None:
@@ -231,7 +247,7 @@ def test_tensor_detection_of_a_batch_tensor_with_suppression(checkpoint_factory:
     post_processing: PostProcessing = dataclasses.replace(EVERY_CLASS, nms_iou_threshold=0.3)
     same_size: list[torch.Tensor] = [image_tensors()[0], image_tensors()[2]]
     tensors: DetectionTensors = detector.detect_tensors(torch.stack(same_size), post_processing)
-    expected: list[DetectionResult] = detector.detect_images([images()[0], images()[2]], post_processing)
+    expected: DetectionBatch = detector.detect_images([images()[0], images()[2]], post_processing)
     assert_same_detections(tensors.to_results(), expected)
     assert tensors.packed().counts().tolist() == [len(result) for result in expected]
 
@@ -259,5 +275,5 @@ def test_tensor_detection_stays_on_cuda(checkpoint_factory: CheckpointFactory) -
     tensors: DetectionTensors = detector.detect_tensors([image.cuda() for image in image_tensors()])
     assert tensors.device.type == "cuda"
     assert tensors.packed().roi_boxes().device.type == "cuda"
-    reference: list[DetectionResult] = coco_settings(directory, DetectorBackend.D_FINE).build().detect_images(images())
+    reference: DetectionBatch = coco_settings(directory, DetectorBackend.D_FINE).build().detect_images(images())
     assert_same_detections(tensors.to_results(), reference)
