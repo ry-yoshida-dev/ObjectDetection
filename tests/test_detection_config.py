@@ -190,4 +190,4 @@ def test_visualizer_section_builds_the_visualizer(tmp_path: Path) -> None:
     config: DetectionConfig = DetectionConfig.from_config(compose_config(tmp_path, []))
     style = config.build_visualizer().style
     assert style.fill_opacity == 0.2
-    assert len(style.palette.colors) == 7
+    assert len(style.palette.resolved_colors) == 7

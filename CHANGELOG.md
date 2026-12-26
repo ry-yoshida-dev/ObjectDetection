@@ -5,6 +5,18 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break
 the API.
 
+## [0.2.1] - Unreleased
+
+### Fixed
+
+- `object_detection.visualization` imports with Color 0.2.0, which removed `PaletteConfig`; 0.1.0 and 0.2.0 resolve that
+  version when installed and fail to import.
+
+### Changed
+
+- **Breaking:** `DetectionStyleConfig.palette` is a `color.CategoricalPalette`: `{preset: okabe_ito}` is unchanged, and
+  custom colors are written `colors: [{value: '#ff0000'}]` in place of `hex_colors: ['#ff0000']`.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

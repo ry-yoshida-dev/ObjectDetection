@@ -38,7 +38,7 @@ def test_section_maps_onto_the_style() -> None:
         "line_width": {"ratio": 0.012, "minimum": 2, "maximum": None, "reference": "box_short_side"},
         "stroke_alignment": "center",
         "color_mode": "single",
-        "palette": {"hex_colors": ["#ff0000", "#00ff00"]},
+        "palette": {"colors": [{"value": "#ff0000"}, {"value": "#00ff00"}]},
         "label_placement": {
             "ranks": {"above_left": None, "inside_top_left": 1, "above_right": None},
             "avoidance": "iterated",
@@ -67,7 +67,7 @@ def test_section_maps_onto_the_style() -> None:
 @pytest.mark.parametrize(
     ("section", "error", "message"),
     [
-        ({"palette": {"hex_colors": ["red"]}}, ValueError, "red"),
+        ({"palette": {"colors": [{"value": "red"}]}}, ValueError, "red"),
         ({"single_color": {"value": "red"}}, ValueError, "red"),
         ({"text_color": {"light": {"value": "white"}}}, ValueError, "white"),
         ({"label_placement": {"ranks": {"somewhere": 1}}}, ValueError, "somewhere"),

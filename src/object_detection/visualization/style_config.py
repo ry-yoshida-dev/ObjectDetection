@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from color import PaletteConfig, ReadableTextColor
+from color import CategoricalPalette, ReadableTextColor
 from color.container import Hex
 from image_drawing import BoxLabelPlacement, StrokeAlignment
 
@@ -20,7 +20,7 @@ class DetectionStyleConfig:
     ``DetectionStyle`` in the shape of a configuration file section, built by any dataclass builder.
 
     The fields are those of ``DetectionStyle``, with the font as a path string and the palette as the
-    ``color.PaletteConfig`` section, so a YAML section maps one-to-one onto them; colors are written as
+    ``color.CategoricalPalette`` section, so a YAML section maps one-to-one onto them; colors are written as
     ``{value: '#rrggbb'}``. The defaults are those of ``DetectionStyle()``.
 
     Attributes
@@ -37,8 +37,8 @@ class DetectionStyleConfig:
         Side of the box edges the outline is drawn on.
     color_mode : ColorMode
         What decides each detection's color.
-    palette : color.PaletteConfig
-        Palette of the ``BY_CLASS`` and ``BY_INSTANCE`` modes: a preset name or hex colors.
+    palette : color.CategoricalPalette
+        Palette of the ``BY_CLASS`` and ``BY_INSTANCE`` modes: a preset name or custom colors.
     single_color : color.container.Hex
         Color of every detection in the ``SINGLE`` mode.
     label_format : LabelFormat
@@ -78,7 +78,7 @@ class DetectionStyleConfig:
     vertical_padding: ScaledLength = _DEFAULT_STYLE.vertical_padding
     stroke_alignment: StrokeAlignment = _DEFAULT_STYLE.stroke_alignment
     color_mode: ColorMode = _DEFAULT_STYLE.color_mode
-    palette: PaletteConfig = PaletteConfig()
+    palette: CategoricalPalette = _DEFAULT_STYLE.palette
     single_color: Hex = _DEFAULT_STYLE.single_color
     label_format: LabelFormat = _DEFAULT_STYLE.label_format
     text_color: ReadableTextColor = _DEFAULT_STYLE.text_color
@@ -111,7 +111,7 @@ class DetectionStyleConfig:
             vertical_padding=self.vertical_padding,
             stroke_alignment=self.stroke_alignment,
             color_mode=self.color_mode,
-            palette=self.palette.build(),
+            palette=self.palette,
             single_color=self.single_color,
             label_format=self.label_format,
             text_color=self.text_color,
