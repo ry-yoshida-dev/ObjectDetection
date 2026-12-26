@@ -1,0 +1,101 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "object-detection"
+version = "0.0.1"
+authors = [
+  { name = "Ryuto Yoshida" },
+]
+description = "Unified interface for closed-set object detectors (D-FINE, RF-DETR, RT-DETR, RT-DETRv2, LW-DETR, DETR family) with canonical dataset label sets."
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "numpy>=2.2",
+    "pillow>=10.1",
+    "pyyaml>=6.0",
+    "torch>=2.5",
+    "torchvision>=0.20",
+    "transformers>=5.9,<6",
+    "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git@9000dfb88da405c2bff976895afdfff6a76096b4",
+    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git",
+    "geometry @ git+https://github.com/ry-yoshida-dev/Geometry.git@v0.1.0",
+    "hugging-face-account @ git+https://github.com/ry-yoshida-dev/HuggingFaceAccount.git",
+    "image-container @ git+https://github.com/ry-yoshida-dev/ImageContainer.git",
+    "image-drawing @ git+https://github.com/ry-yoshida-dev/ImageDrawing.git",
+    "inference-engine @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git",
+    "license-kit @ git+https://github.com/ry-yoshida-dev/License.git",
+]
+
+[project.scripts]
+object-detect = "object_detection.cli:DetectCommand.main"
+
+[project.urls]
+Homepage = "https://github.com/ry-yoshida-dev/ObjectDetection"
+"Bug Tracker" = "https://github.com/ry-yoshida-dev/ObjectDetection/issues"
+
+[project.optional-dependencies]
+onnx = ["inference-engine[onnx] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git"]
+triton = ["inference-engine[triton] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git"]
+# The real DETR, Deformable DETR, Conditional DETR and DAB-DETR checkpoints build their ResNet backbone through timm.
+timm = ["timm>=1.0"]
+dev = [
+    "object-detection[onnx,triton]",
+    "pytest>=8.0",
+    "types-PyYAML>=6.0",
+    "mypy>=1.13",
+    "basedpyright>=1.20",
+    "ruff>=0.8",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+object_detection = ["py.typed", "config/*/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = ["pretrained: downloads real model weights from the Hugging Face Hub; run with --run-pretrained"]
+
+[tool.mypy]
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+untyped_calls_exclude = ["transformers"]
+
+[[tool.mypy.overrides]]
+module = ["torchvision.*"]
+ignore_missing_imports = true
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+reportUnknownMemberType = false
+reportMissingTypeStubs = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "D", "ANN", "ISC001", "ISC002", "PGH003"]
+# Only public classes, methods and functions need docstrings, and multi-line ones are the local style.
+ignore = ["D100", "D104", "D105", "D107", "D200", "D205"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D100", "D101", "D102", "D103", "D104"]
+
+[tool.uv]
+exclude-newer = "7 days"
+
