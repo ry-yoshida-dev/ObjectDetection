@@ -1,10 +1,9 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from color import PaletteConfig, ReadableTextColorConfig
+from color import PaletteConfig, ReadableTextColor
 from color.container import Hex
-from image_drawing import StrokeAlignment
-from image_drawing.configs import BoxLabelPlacementConfig
+from image_drawing import BoxLabelPlacement, StrokeAlignment
 
 from .color_mode import ColorMode
 from .draw_order import DrawOrder
@@ -20,9 +19,9 @@ class DetectionStyleConfig:
     """
     ``DetectionStyle`` in the shape of a configuration file section, built by any dataclass builder.
 
-    The fields are those of ``DetectionStyle``, with the color as a hex string (``"#00c2ff"``), the font as a path
-    string, and the palette, text colors and label placement as the configuration sections of ``color`` and
-    ``image_drawing``, so a YAML section maps one-to-one onto them; the defaults are those of ``DetectionStyle()``.
+    The fields are those of ``DetectionStyle``, with the font as a path string and the palette as the
+    ``color.PaletteConfig`` section, so a YAML section maps one-to-one onto them; colors are written as
+    ``{value: '#rrggbb'}``. The defaults are those of ``DetectionStyle()``.
 
     Attributes
     ----------
@@ -40,14 +39,14 @@ class DetectionStyleConfig:
         What decides each detection's color.
     palette : color.PaletteConfig
         Palette of the ``BY_CLASS`` and ``BY_INSTANCE`` modes: a preset name or hex colors.
-    single_color : str
-        Hex color of every detection in the ``SINGLE`` mode.
+    single_color : color.container.Hex
+        Color of every detection in the ``SINGLE`` mode.
     label_format : LabelFormat
         Parts of the label text.
-    text_color : color.ReadableTextColorConfig
+    text_color : color.ReadableTextColor
         Dark and light text colors, chosen per plate by contrast.
-    label_placement : image_drawing.configs.BoxLabelPlacementConfig
-        Positions around each outline the label may take, and how labels avoid each other.
+    label_placement : image_drawing.BoxLabelPlacement
+        Positions around each outline the label may take, ranked by preference, and how labels avoid each other.
     font_path : str | None
         TrueType or OpenType font of the labels, or None for Pillow's bundled font.
     font_index : int
@@ -68,7 +67,7 @@ class DetectionStyleConfig:
     Raises
     ------
     ValueError
-        If a color is not a ``#rrggbb`` string, a label position is unknown, or ``DetectionStyle`` refuses a value.
+        If a palette color is not a ``#rrggbb`` string or ``DetectionStyle`` refuses a value.
     FileNotFoundError
         If ``font_path`` does not exist.
     """
@@ -80,10 +79,10 @@ class DetectionStyleConfig:
     stroke_alignment: StrokeAlignment = _DEFAULT_STYLE.stroke_alignment
     color_mode: ColorMode = _DEFAULT_STYLE.color_mode
     palette: PaletteConfig = PaletteConfig()
-    single_color: str = "#00c2ff"
+    single_color: Hex = _DEFAULT_STYLE.single_color
     label_format: LabelFormat = _DEFAULT_STYLE.label_format
-    text_color: ReadableTextColorConfig = ReadableTextColorConfig()
-    label_placement: BoxLabelPlacementConfig = BoxLabelPlacementConfig()
+    text_color: ReadableTextColor = _DEFAULT_STYLE.text_color
+    label_placement: BoxLabelPlacement = _DEFAULT_STYLE.label_placement
     font_path: str | None = None
     font_index: int = _DEFAULT_STYLE.font_index
     plate_opacity: float = _DEFAULT_STYLE.plate_opacity
@@ -113,10 +112,10 @@ class DetectionStyleConfig:
             stroke_alignment=self.stroke_alignment,
             color_mode=self.color_mode,
             palette=self.palette.build(),
-            single_color=Hex(value=self.single_color),
+            single_color=self.single_color,
             label_format=self.label_format,
-            text_color=self.text_color.build(),
-            label_placement=self.label_placement.build(),
+            text_color=self.text_color,
+            label_placement=self.label_placement,
             font_path=None if self.font_path is None else Path(self.font_path),
             font_index=self.font_index,
             plate_opacity=self.plate_opacity,

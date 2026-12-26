@@ -9,6 +9,7 @@ from image_drawing import (
     ChannelOrder,
     Drawer,
     FreeTypeTextRasterizer,
+    LabelPlateStyle,
     LabelStyle,
     PillowDrawer,
     StrokeAlignment,
@@ -283,9 +284,11 @@ class DetectionVisualizer:
             first: int = member_list[0]
             label_style: LabelStyle = LabelStyle(
                 rasterizer=self._rasterizer(int(font_sizes[first])),
-                plate_opacity=style.plate_opacity,
-                horizontal_padding=int(horizontal_paddings[first]),
-                vertical_padding=int(vertical_paddings[first]),
+                plate=LabelPlateStyle(
+                    opacity=style.plate_opacity,
+                    horizontal_padding=int(horizontal_paddings[first]),
+                    vertical_padding=int(vertical_paddings[first]),
+                ),
                 box_placement=style.label_placement,
             )
             canvas.draw_box_labels(

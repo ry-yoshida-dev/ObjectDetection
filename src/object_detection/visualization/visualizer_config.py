@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from image_drawing.configs import DrawerConfig
+from image_drawing import DrawerConfig
 
 from .style_config import DetectionStyleConfig
 from .visualizer import DetectionVisualizer
@@ -15,7 +15,7 @@ class VisualizerConfig:
     ----------
     style : DetectionStyleConfig
         Appearance of the drawn detections; by default ``DetectionStyle()``.
-    drawer : image_drawing.configs.DrawerConfig
+    drawer : image_drawing.DrawerConfig
         Rendering backend and its settings; by default ``PillowDrawer()``.
     """
 

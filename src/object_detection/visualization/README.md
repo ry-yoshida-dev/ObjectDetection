@@ -10,7 +10,7 @@ Drawing of detection results through [ImageDrawing](https://github.com/ry-yoshid
 | --------- | ----------- |
 | [visualizer.py](./visualizer.py) | `DetectionVisualizer`, drawing a `DetectionResult` on a PIL image, an RGB or BGR array, or an open `Canvas`. |
 | [style.py](./style.py) | `DetectionStyle`, the frozen appearance with the presets `filled`, `bold`, `minimal` and `per_box`. |
-| [style_config.py](./style_config.py) | `DetectionStyleConfig`, the style as a configuration section, reusing the palette, text color and label placement sections of `color` and `image_drawing`. |
+| [style_config.py](./style_config.py) | `DetectionStyleConfig`, the style as a configuration section, with the palette as a `color.PaletteConfig` section and the other fields, colors as `Hex`, as in `DetectionStyle`. |
 | [visualizer_config.py](./visualizer_config.py) | `VisualizerConfig`, the style and drawer as a configuration section. |
 | [scaled_length.py](./scaled_length.py) | `ScaledLength`, a pixel size as a ratio of a reference length, clamped to a pixel range. |
 | [reference_length.py](./reference_length.py) | `ReferenceLength`, the image or per-box length sizes are proportional to. |

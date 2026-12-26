@@ -2,8 +2,8 @@ import dataclasses
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from color import CategoricalPalette, ColorContainer, ColorType, PalettePreset, ReadableTextColor
-from color.container import RGB_INT
+from color import CategoricalPalette, PalettePreset, ReadableTextColor
+from color.container import Hex
 from image_drawing import BoxLabelPlacement, StrokeAlignment
 
 from .color_mode import ColorMode
@@ -20,7 +20,7 @@ class DetectionStyle:
 
     Line width, font size and label padding are ratios of a reference length (the image diagonal by default) clamped
     to legible pixel ranges, so one style gives the same look on a thumbnail and on a 4K frame. Labels sit on a plate
-    in the box color, flush with the outline's top-left corner by default; ``label_placement`` lists the other
+    in the box color, flush with the outline's top-left corner by default; ``label_placement`` ranks the other
     corners they move to, inside or around the box, so that they leave the image and each other uncovered.
 
     Attributes
@@ -40,15 +40,15 @@ class DetectionStyle:
         What decides each detection's color.
     palette : color.CategoricalPalette
         Colors of the ``BY_CLASS`` and ``BY_INSTANCE`` modes.
-    single_color : ColorContainer[ColorType]
+    single_color : color.container.Hex
         Color of every detection in the ``SINGLE`` mode.
     label_format : LabelFormat
         Parts of the label text.
     text_color : color.ReadableTextColor
         Dark and light text colors, chosen per plate by contrast.
     label_placement : image_drawing.BoxLabelPlacement
-        Positions around each outline the label may take, the most preferred first, and how labels avoid each
-        other; more confident detections get the better positions.
+        Positions around each outline the label may take, ranked by preference, and how labels avoid each other;
+        more confident detections get the better positions.
     font_path : pathlib.Path | None
         TrueType or OpenType font of the labels, or None for Pillow's bundled font, which has no CJK glyphs.
     font_index : int
@@ -81,7 +81,7 @@ class DetectionStyle:
     stroke_alignment: StrokeAlignment = StrokeAlignment.INSIDE
     color_mode: ColorMode = ColorMode.BY_CLASS
     palette: CategoricalPalette = field(default_factory=lambda: CategoricalPalette.from_preset(PalettePreset.VIVID))
-    single_color: ColorContainer[ColorType] = RGB_INT(value=(0, 194, 255))
+    single_color: Hex = Hex(value="#00c2ff")
     label_format: LabelFormat = LabelFormat()
     text_color: ReadableTextColor = ReadableTextColor()
     label_placement: BoxLabelPlacement = BoxLabelPlacement()
