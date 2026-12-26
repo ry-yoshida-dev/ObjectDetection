@@ -1,3 +1,4 @@
+import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
@@ -11,6 +12,7 @@ from object_detection import (
     DatasetLabelSet,
     DetectorBackend,
     DetectorSettings,
+    OnnxRuntimeOptions,
     PostProcessing,
     PresetCatalog,
     RuntimeKind,
@@ -34,6 +36,7 @@ def test_every_preset_builds_valid_settings(path: Path) -> None:
     assert settings.runtime is RuntimeKind.PYTORCH
     assert settings.post_processing.class_names == ()
     assert settings.revision is None
+    assert settings.onnx_runtime == OnnxRuntimeOptions()
     section: object = yaml.safe_load(path.read_text(encoding="utf-8"))["detector"]
     assert isinstance(section, dict)
     assert set(cast("dict[str, object]", section)) == {
@@ -45,11 +48,13 @@ def test_every_preset_builds_valid_settings(path: Path) -> None:
         "device",
         "precision",
         "runtime",
-        "onnx_providers",
+        "onnx_runtime",
         "triton_url",
         "triton_protocol",
         "post_processing",
     }
+    # Every ONNX Runtime option is written out at its default, so Hydra overrides of any of them need no "+".
+    assert cast("dict[str, object]", section)["onnx_runtime"] == dataclasses.asdict(OnnxRuntimeOptions())
 
 
 def test_objects365_presets_say_so() -> None:

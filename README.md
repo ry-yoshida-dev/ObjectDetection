@@ -149,6 +149,14 @@ settings.export_onnx(Path("exports/rf_detr_base"))
 detector = dataclasses.replace(settings, weights_path="exports/rf_detr_base", runtime=RuntimeKind.ONNX).build()
 ```
 
+`onnx_runtime` chooses the ONNX Runtime accelerator, which must suit `device` (`auto` follows it), and the options of its providers; e.g. TensorRT with FP16 kernels and a cache for its engines, from a Hydra command line (see [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) for every option):
+
+```bash
+python app.py detector.device=cuda detector.runtime=onnx detector.weights_path=exports/rf_detr_base \
+    detector.onnx_runtime.accelerator=tensorrt detector.onnx_runtime.tensorrt.is_fp16_enabled=true \
+    detector.onnx_runtime.tensorrt.engine_cache_directory=/var/cache/trt
+```
+
 Detect over a directory from the command line, writing one JSON file per image:
 
 ```bash

@@ -22,7 +22,7 @@ class DetectorExportLoader:
         ----------
         settings : DetectorSettings
             Export directory as ``weights_path``, with the backend and ``runtime`` it was exported for; with ``ONNX``,
-            ``onnx_providers`` or else the providers of ``device`` run the graph, and with ``TRITON``, the server at
+            the accelerator of ``onnx_runtime`` runs the graph on ``device``, and with ``TRITON``, the server at
             ``triton_url`` does, over ``triton_protocol``.
         use_assessment : UseAssessment | None
             Assessment of the intended use, checked by the caller; None when none was checked.

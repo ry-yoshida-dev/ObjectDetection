@@ -17,10 +17,15 @@ from .result import Detection, DetectionBatch, DetectionResult, ImageSize
 
 if TYPE_CHECKING:
     from inference_engine import (
+        CoreMLOptions,
+        CudaOptions,
         Device,
+        OnnxAccelerator,
         OnnxExecutionProvider,
+        OnnxRuntimeOptions,
         Precision,
         RuntimeKind,
+        TensorRTOptions,
         TritonModelConfig,
         TritonProtocol,
     )
@@ -46,10 +51,15 @@ if TYPE_CHECKING:
     )
 
 _LAZY_MODULES: dict[str, str] = {
+    "CoreMLOptions": "inference_engine",
+    "CudaOptions": "inference_engine",
     "Device": "inference_engine",
+    "OnnxAccelerator": "inference_engine",
     "OnnxExecutionProvider": "inference_engine",
+    "OnnxRuntimeOptions": "inference_engine",
     "Precision": "inference_engine",
     "RuntimeKind": "inference_engine",
+    "TensorRTOptions": "inference_engine",
     "TritonModelConfig": "inference_engine",
     "TritonProtocol": "inference_engine",
     "DetectionConfig": f"{__name__}.detection_config",
@@ -90,6 +100,8 @@ __all__ = [
     "ColorMode",
     "ColorPalette",
     "ContrastTextColor",
+    "CoreMLOptions",
+    "CudaOptions",
     "DatasetLabelSet",
     "Detection",
     "DetectionBatch",
@@ -109,7 +121,9 @@ __all__ = [
     "LabelLayout",
     "LabelSet",
     "ObjectDetector",
+    "OnnxAccelerator",
     "OnnxExecutionProvider",
+    "OnnxRuntimeOptions",
     "PackedDetectionTensors",
     "PostProcessing",
     "Precision",
@@ -117,6 +131,7 @@ __all__ = [
     "ReferenceLength",
     "RuntimeKind",
     "ScaledLength",
+    "TensorRTOptions",
     "TrainingDataset",
     "TritonModelConfig",
     "TritonProtocol",

@@ -15,7 +15,8 @@ from object_detection import (
     DetectorBackend,
     DetectorSettings,
     Device,
-    OnnxExecutionProvider,
+    OnnxAccelerator,
+    OnnxRuntimeOptions,
     PostProcessing,
     RuntimeKind,
     TritonProtocol,
@@ -73,7 +74,7 @@ def test_onnx_detector_matches_the_pytorch_detector(
         settings,
         weights_path=str(directory),
         runtime=RuntimeKind.ONNX,
-        onnx_providers=(OnnxExecutionProvider.CPU,),
+        onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU),
     )
     assert_same_detections(onnx_settings.build().detect_images(IMAGES), settings.build().detect_images(IMAGES))
 

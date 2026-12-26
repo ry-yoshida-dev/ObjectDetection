@@ -15,7 +15,7 @@ Unit tests on tiny random checkpoints built locally, so no weights are downloade
 | [test_label_sets.py](./test_label_sets.py) | Canonical label sets. |
 | [test_checkpoint_label_map.py](./test_checkpoint_label_map.py) | Mapping of real `id2label` layouts. |
 | [test_configuration.py](./test_configuration.py) | Settings, options and every preset. |
-| [test_detection_config.py](./test_detection_config.py) | Every preset through `DictConfigHandler`, and Hydra composition with overrides into `DetectionConfig`, stopped before loading. |
+| [test_detection_config.py](./test_detection_config.py) | Every preset through `DictConfigHandler`, and Hydra composition with overrides into `DetectionConfig` (the ONNX Runtime accelerator and provider options included, and an accelerator refused on another device), stopped before loading. |
 | [test_detection_result.py](./test_detection_result.py) | Result types, in XYXY and XYWH. |
 | [test_detection_batch.py](./test_detection_batch.py) | Packed host batches against the per-image results: views, selection, sorting, one-call suppression, empty images. |
 | [test_detection_tensors.py](./test_detection_tensors.py) | Device-resident results, packing and the host transfer into batches. |

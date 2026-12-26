@@ -23,7 +23,7 @@ class DetectorSettings(RuntimeSettings):
 
     The fields map one-to-one onto the ``detector`` section of the YAML presets under ``config/`` (enums written by
     value), read by ``PresetCatalog`` or any dataclass builder. ``device``, ``precision``, ``runtime``,
-    ``onnx_providers``, ``triton_url`` and ``triton_protocol`` are the fields of ``RuntimeSettings``.
+    ``onnx_runtime``, ``triton_url`` and ``triton_protocol`` are the fields of ``RuntimeSettings``.
 
     Attributes
     ----------

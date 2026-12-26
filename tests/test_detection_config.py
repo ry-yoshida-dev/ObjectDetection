@@ -10,11 +10,15 @@ from omegaconf import DictConfig, OmegaConf
 import object_detection
 from object_detection import (
     CheckpointLicensing,
+    CudaOptions,
     DetectionConfig,
     DetectorBackend,
     DetectorSettings,
     ObjectDetector,
+    OnnxAccelerator,
+    OnnxRuntimeOptions,
     PresetCatalog,
+    TensorRTOptions,
 )
 
 PRESET_PATHS: list[Path] = sorted((Path(object_detection.__file__).parent / "config").glob("*/*.yaml"))
@@ -84,6 +88,41 @@ def test_hydra_composes_a_preset_with_command_line_overrides(tmp_path: Path) -> 
     assert config.hub.is_offline
     assert config.use_policy is None
     assert config.visualizer.style.fill_opacity == 0.2
+
+
+def test_hydra_overrides_choose_the_onnx_runtime_accelerator_and_its_options(tmp_path: Path) -> None:
+    cfg: DictConfig = compose_config(
+        tmp_path,
+        [
+            "detector.device=cuda",
+            "detector.runtime=onnx",
+            "detector.weights_path=exports/d_fine_medium",
+            "detector.onnx_runtime.accelerator=tensorrt",
+            "detector.onnx_runtime.tensorrt.is_fp16_enabled=true",
+            "detector.onnx_runtime.tensorrt.engine_cache_directory=/cache/engines",
+            "detector.onnx_runtime.cuda.memory_limit_bytes=4294967296",
+        ],
+    )
+    onnx_runtime: OnnxRuntimeOptions = DetectionConfig.from_config(cfg).detector.onnx_runtime
+    assert onnx_runtime == OnnxRuntimeOptions(
+        accelerator=OnnxAccelerator.TENSORRT,
+        tensorrt=TensorRTOptions(is_fp16_enabled=True, engine_cache_directory="/cache/engines"),
+        cuda=CudaOptions(memory_limit_bytes=4 * 2**30),
+    )
+
+
+def test_an_accelerator_of_another_device_is_a_config_error(tmp_path: Path) -> None:
+    cfg: DictConfig = compose_config(
+        tmp_path,
+        [
+            "detector.device=cpu",
+            "detector.runtime=onnx",
+            "detector.weights_path=exports/d_fine_medium",
+            "detector.onnx_runtime.accelerator=tensorrt",
+        ],
+    )
+    with pytest.raises(ValueError, match="accelerator tensorrt cannot run on device cpu"):
+        DetectionConfig.from_config(cfg)
 
 
 def test_integer_where_a_float_belongs_is_a_config_error(tmp_path: Path) -> None:
