@@ -23,9 +23,17 @@ Every backend runs through `transformers`. Backends marked in the ONNX / Triton 
 
 On a GPU, `detect_tensors` takes image tensors already on the device and returns `DetectionTensors` that stay there, so a second stage (crops for a pose model, tracking) runs without copying through the host; ranking, thresholding and clipping never make the host wait for the GPU. See [tensor_result](src/object_detection/tensor_result/README.md) for what still synchronizes.
 
-Every preset declares its licensing with [License](https://github.com/ry-yoshida-dev/License) (`license_kit`): the license of its weights (Apache-2.0 for all), the terms of the datasets it was trained on (COCO, Objects365), and its authors, project and paper. A `license_kit.UsePolicy` passed to `build` is checked before anything is downloaded; see [licensing](src/object_detection/licensing/README.md). Checkpoints are fetched with the token, cache and offline mode of a [HuggingFaceAccount](https://github.com/ry-yoshida-dev/HuggingFaceAccount) `HubSettings` instead of environment variables.
+Every preset names a checkpoint of `DETECTION_WEIGHTS`, a [ModelDownloader](https://github.com/ry-yoshida-dev/ModelDownloader) catalog pinning each Hugging Face repository to a commit with the SHA-256 digest of every file loaded, and declaring with [License](https://github.com/ry-yoshida-dev/License) (`license_kit`) the license of its weights (Apache-2.0 for all), the terms of the datasets it was trained on (COCO, Objects365, and the ImageNet pre-training of its backbone where a source states it), and its authors, project and paper; see [weights](src/object_detection/weights/README.md). `build` takes one `ModelDownloader`, whose use policy is checked before anything is downloaded and whose [HuggingFaceAccount](https://github.com/ry-yoshida-dev/HuggingFaceAccount) `HubSettings` give the token source, cache and offline mode instead of environment variables. Local checkpoints and other Hub repositories load too, checked against the `weights_license` their settings declare, or as undeclared.
 
 ## Installation
+
+The package and its sibling packages are published on the `ry-yoshida-dev` package index:
+
+```bash
+pip install object-detection --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
+```
+
+From a checkout, with the same index:
 
 ```bash
 pip install .
@@ -67,11 +75,14 @@ crops = roi_align(frames.float(), people.roi_boxes(), output_size=(256, 192), al
 batch = detector.detect_tensors(frames).to_batch()  # NumPy DetectionBatch with one host transfer
 ```
 
-Check an intended use against the licensing before loading, with Hub access passed per call:
+Check an intended use against the licensing before loading, with the Hub access of one downloader:
 
 ```python
 from hugging_face_account import HubSettings
-from license_kit import IntendedUse, Permission, UsePolicy
+from license_kit import IntendedUse, License, UsePolicy
+from model_downloader import ModelDownloader
+
+from object_detection import DetectorSettings
 
 use = IntendedUse(
     is_commercial=True,
@@ -83,15 +94,21 @@ use = IntendedUse(
     is_offered_over_network=False,
 )
 settings = PresetCatalog.load(DetectorBackend.RT_DETR, "r50vd")
-# settings.build(use_policy=UsePolicy(intended_use=use)) raises UseRestrictionError: COCO leaves commercial use open.
-policy = UsePolicy(intended_use=use, accepted_permissions=frozenset({Permission.ALLOWED, Permission.UNSPECIFIED}))
-detector = settings.build(hub_settings=HubSettings(is_offline=True), use_policy=policy)
+# settings.build(ModelDownloader(use_policy=UsePolicy(intended_use=use))) raises UseRestrictionError: the COCO and
+# ImageNet terms leave commercial use and redistribution open.
+downloader = ModelDownloader(
+    hub_settings=HubSettings(is_offline=True), use_policy=UsePolicy(intended_use=use, is_unspecified_accepted=True)
+)
+detector = settings.build(downloader)
 for requirement in detector.use_assessment.requirements:  # attribution of Apache-2.0 and of the COCO annotations
     print(requirement.license.short_title, requirement.obligation)
-print(PresetCatalog.licensing(DetectorBackend.RT_DETR, "r50vd").origin)
+print(PresetCatalog.weights_of(DetectorBackend.RT_DETR, "r50vd").origin)
+
+own = DetectorSettings(backend=DetectorBackend.D_FINE, weights="checkpoints/helmets", weights_license=License.MIT)
+detector = own.build(downloader)  # local weights, checked against the license they declare
 ```
 
-Build everything from one [Hydra](https://hydra.cc) config with `DetectionConfig`: each section maps one-to-one onto a dataclass (`detector` onto `DetectorSettings`, `hub` onto `hugging_face_account.HubConfig`, `use_policy` onto `license_kit.UsePolicyConfig`, `visualizer` onto `VisualizerConfig`), built strictly with [DictConfigHandler](https://github.com/ry-yoshida-dev/DictConfigHandler) (a float field needs a float, unknown keys fail). Only `detector` is required; the packaged presets are chosen in the defaults list:
+Build everything from one [Hydra](https://hydra.cc) config with `DetectionConfig`: each section maps one-to-one onto a dataclass (`detector` onto `DetectorSettings`, `model_downloader` onto `model_downloader.ModelDownloader` with its `hub_settings`, `use_policy` onto `license_kit.UsePolicy`, the downloader's use policy, `visualizer` onto `VisualizerConfig`), built strictly with [DictConfigHandler](https://github.com/ry-yoshida-dev/DictConfigHandler) (a float field needs a float, unknown keys fail). Only `detector` is required; the packaged presets are chosen in the defaults list:
 
 ```yaml
 # conf/config.yaml
@@ -103,10 +120,11 @@ hydra:
   searchpath:
     - pkg://object_detection
 
-hub:
-  credential: environment  # or stored, anonymous; tokens never go in config files
-  cache_directory: null
-  is_offline: false
+model_downloader:
+  hub_settings:
+    credential: environment  # or stored, anonymous; tokens never go in config files
+    cache_directory: null
+    is_offline: false
 
 use_policy:  # optional: checked before anything is downloaded
   intended_use: {is_commercial: true, is_research_only: false, is_used_for_ai_training: false, is_modified: false, is_combined: true, is_redistributed: true, is_offered_over_network: false}
@@ -128,12 +146,12 @@ from object_detection import DetectionConfig
 @hydra.main(config_path="conf", config_name="config", version_base=None)
 def main(cfg: DictConfig) -> None:
     config = DetectionConfig.from_config(cfg)
-    detector = config.build()  # config.build(credential=GivenCredential(token)) for a token held in code
+    detector = config.build()  # the detector, loaded with config.model_downloader
     visualizer = config.build_visualizer()
 ```
 
 ```bash
-python app.py detector.post_processing.confidence_threshold=0.4 hub.is_offline=true
+python app.py detector.post_processing.confidence_threshold=0.4 model_downloader.hub_settings.is_offline=true
 python app.py config@_global_=rf_detr/base "detector.post_processing.class_names=[person]"
 ```
 
@@ -146,13 +164,13 @@ from object_detection import RuntimeKind
 
 settings = PresetCatalog.load(DetectorBackend.RF_DETR, "base")
 settings.export_onnx(Path("exports/rf_detr_base"))
-detector = dataclasses.replace(settings, weights_path="exports/rf_detr_base", runtime=RuntimeKind.ONNX).build()
+detector = dataclasses.replace(settings, weights="exports/rf_detr_base", runtime=RuntimeKind.ONNX).build()
 ```
 
 `onnx_runtime` chooses the ONNX Runtime accelerator, which must suit `device` (`auto` follows it), and the options of its providers; e.g. TensorRT with FP16 kernels and a cache for its engines, from a Hydra command line (see [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) for every option):
 
 ```bash
-python app.py detector.device=cuda detector.runtime=onnx detector.weights_path=exports/rf_detr_base \
+python app.py detector.device=cuda detector.runtime=onnx detector.weights=exports/rf_detr_base \
     detector.onnx_runtime.accelerator=tensorrt detector.onnx_runtime.tensorrt.is_fp16_enabled=true \
     detector.onnx_runtime.tensorrt.engine_cache_directory=/var/cache/trt
 ```
@@ -181,4 +199,4 @@ japanese = DetectionVisualizer(DetectionStyle().with_font(Path("NotoSansCJK-Bold
 
 Colors are stable per class (`ColorMode.BY_CLASS`), or per track id with `ColorMode.BY_INSTANCE` and `draw(..., track_ids=...)`. Labels take the first free position of `DetectionStyle.label_placement` around each outline (above-left, then inside, then the other corners), more confident detections first, so they never cover each other.
 
-Weights are downloaded by `transformers` from the Hugging Face Hub and loaded from `safetensors` only; set `revision` in the settings to pin a commit.
+Catalog weights are downloaded at their pinned commit and verified against their digests before `transformers` loads them from the snapshot folder, from `safetensors` only; another Hub repository is loaded by `transformers` itself, pinned with `revision` in the settings.

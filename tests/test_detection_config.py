@@ -1,15 +1,16 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from dictconfig_handler import DictConfigHandler
-from hugging_face_account import AccessToken, CredentialSource, GivenCredential, HubSettings, StoredCredential
+from hugging_face_account import AccessToken, CredentialSource, HubSettings
 from hydra import compose, initialize_config_dir
-from license_kit import Permission, UsePolicy
+from license_kit import Permission
+from model_downloader import ModelDownloader
 from omegaconf import DictConfig, OmegaConf
 
 import object_detection
 from object_detection import (
-    CheckpointLicensing,
     CudaOptions,
     DetectionConfig,
     DetectorBackend,
@@ -31,9 +32,10 @@ hydra:
   searchpath:
     - pkg://object_detection
 
-hub:
-  credential: stored
-  is_offline: false
+model_downloader:
+  hub_settings:
+    credential: stored
+    is_offline: false
 
 visualizer:
   style:
@@ -76,17 +78,17 @@ def test_hydra_composes_a_preset_with_command_line_overrides(tmp_path: Path) -> 
             "config@_global_=rf_detr/base",
             "detector.post_processing.confidence_threshold=0.4",
             "detector.post_processing.class_names=[person,car]",
-            "hub.is_offline=true",
+            "model_downloader.hub_settings.is_offline=true",
         ],
     )
     config: DetectionConfig = DetectionConfig.from_config(cfg)
     assert config.detector.backend is DetectorBackend.RF_DETR
-    assert config.detector.weights_path == "Roboflow/rf-detr-base"
+    assert config.detector.weights == "rf-detr-base"
     assert config.detector.post_processing.confidence_threshold == 0.4
     assert config.detector.post_processing.class_names == ("person", "car")
-    assert config.hub.credential is CredentialSource.STORED
-    assert config.hub.is_offline
-    assert config.use_policy is None
+    assert config.model_downloader.hub_settings.credential is CredentialSource.STORED
+    assert config.model_downloader.hub_settings.is_offline
+    assert config.model_downloader.use_policy is None
     assert config.visualizer.style.fill_opacity == 0.2
 
 
@@ -96,7 +98,7 @@ def test_hydra_overrides_choose_the_onnx_runtime_accelerator_and_its_options(tmp
         [
             "detector.device=cuda",
             "detector.runtime=onnx",
-            "detector.weights_path=exports/d_fine_medium",
+            "detector.weights=exports/d_fine_medium",
             "detector.onnx_runtime.accelerator=tensorrt",
             "detector.onnx_runtime.tensorrt.is_fp16_enabled=true",
             "detector.onnx_runtime.tensorrt.engine_cache_directory=/cache/engines",
@@ -117,7 +119,7 @@ def test_an_accelerator_of_another_device_is_a_config_error(tmp_path: Path) -> N
         [
             "detector.device=cpu",
             "detector.runtime=onnx",
-            "detector.weights_path=exports/d_fine_medium",
+            "detector.weights=exports/d_fine_medium",
             "detector.onnx_runtime.accelerator=tensorrt",
         ],
     )
@@ -131,44 +133,55 @@ def test_integer_where_a_float_belongs_is_a_config_error(tmp_path: Path) -> None
         DetectionConfig.from_config(cfg)
 
 
-def test_build_passes_hub_settings_and_use_policy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    received: list[tuple[HubSettings | None, UsePolicy | None]] = []
+def test_build_passes_the_model_downloader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    received: list[ModelDownloader | None] = []
 
-    def build(
-        settings: DetectorSettings,
-        *,
-        hub_settings: HubSettings | None = None,
-        use_policy: UsePolicy | None = None,
-        licensing: CheckpointLicensing | None = None,
-    ) -> ObjectDetector:
-        del settings, licensing
-        received.append((hub_settings, use_policy))
+    def build(settings: DetectorSettings, model_downloader: ModelDownloader | None = None) -> ObjectDetector:
+        del settings
+        received.append(model_downloader)
         raise RuntimeError("stopped before loading")
 
     monkeypatch.setattr(DetectorSettings, "build", build)
     cfg: DictConfig = compose_config(
-        tmp_path, ["hub.is_offline=true"], OmegaConf.to_yaml(OmegaConf.create({"use_policy": USE_POLICY}))
+        tmp_path,
+        ["model_downloader.hub_settings.is_offline=true"],
+        OmegaConf.to_yaml(OmegaConf.create({"use_policy": USE_POLICY})),
     )
     config: DetectionConfig = DetectionConfig.from_config(cfg)
     with pytest.raises(RuntimeError, match="stopped"):
         config.build()
-    given: GivenCredential = GivenCredential(AccessToken("hf_from_vault"))
-    with pytest.raises(RuntimeError, match="stopped"):
-        config.build(credential=given)
-    (hub, policy), (hub_with_token, _) = received
-    assert hub == HubSettings(credential=StoredCredential(), is_offline=True)
-    assert hub_with_token is not None and hub_with_token.credential == given
-    assert policy is not None
-    assert policy.accepted_permissions == frozenset({Permission.ALLOWED, Permission.UNSPECIFIED})
+    (downloader,) = received
+    assert downloader is not None and downloader is config.model_downloader
+    assert downloader.hub_settings == HubSettings(credential=CredentialSource.STORED, is_offline=True)
+    assert downloader.use_policy is not None
+    assert downloader.use_policy.accepted_permissions == frozenset({Permission.ALLOWED, Permission.UNSPECIFIED})
+
+
+def test_a_token_held_in_code_reaches_the_downloader(tmp_path: Path) -> None:
+    config: DetectionConfig = DetectionConfig.from_config(compose_config(tmp_path, []))
+    hub_settings: HubSettings = config.model_downloader.hub_settings.with_token(AccessToken("hf_from_vault"))
+    with_token: DetectionConfig = replace(
+        config, model_downloader=replace(config.model_downloader, hub_settings=hub_settings)
+    )
+    token: AccessToken | None = with_token.model_downloader.hub_settings.token()
+    assert token is not None and token.secret == "hf_from_vault"
 
 
 def test_sections_live_under_any_keys() -> None:
     cfg: DictConfig = OmegaConf.create(
-        {"models": {"people": {"backend": "detr", "weights_path": "facebook/detr-resnet-50"}}}
+        {
+            "models": {
+                "people": {"backend": "detr", "weights": "facebook/detr-resnet-50"},
+                "downloader": {"hub_settings": {"is_offline": True}},
+            }
+        }
     )
-    config: DetectionConfig = DetectionConfig.from_config(cfg, detector_key="models.people", hub_key="models.hub")
+    config: DetectionConfig = DetectionConfig.from_config(
+        cfg, detector_key="models.people", model_downloader_key="models.downloader"
+    )
     assert config.detector.backend is DetectorBackend.DETR
-    assert config.hub.is_offline is False
+    assert config.model_downloader.hub_settings.is_offline
+    assert DetectionConfig.from_config(cfg, detector_key="models.people").model_downloader == ModelDownloader()
     with pytest.raises(KeyError, match="detector"):
         DetectionConfig.from_config(cfg)
 

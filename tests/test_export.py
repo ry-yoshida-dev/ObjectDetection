@@ -35,7 +35,7 @@ IMAGES: list[Image.Image] = [
 def torch_settings(directory: Path, backend: DetectorBackend) -> DetectorSettings:
     return DetectorSettings(
         backend=backend,
-        weights_path=str(directory),
+        weights=str(directory),
         dataset_label_set=DatasetLabelSet.COCO,
         device=Device.CPU,
         post_processing=PostProcessing(confidence_threshold=0.0, max_detections=6),
@@ -72,7 +72,7 @@ def test_onnx_detector_matches_the_pytorch_detector(
         assert (directory / name).is_file()
     onnx_settings: DetectorSettings = dataclasses.replace(
         settings,
-        weights_path=str(directory),
+        weights=str(directory),
         runtime=RuntimeKind.ONNX,
         onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU),
     )
@@ -92,7 +92,7 @@ def test_triton_detector_matches_the_pytorch_detector(
     )
     monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())
     triton_settings: DetectorSettings = dataclasses.replace(
-        settings, weights_path=str(tmp_path), runtime=RuntimeKind.TRITON, triton_url=URL, triton_protocol=protocol
+        settings, weights=str(tmp_path), runtime=RuntimeKind.TRITON, triton_url=URL, triton_protocol=protocol
     )
     assert_same_detections(triton_settings.build().detect_images(IMAGES), settings.build().detect_images(IMAGES))
     assert set(server.requests) == {"rf_detr_detector"}
@@ -101,7 +101,7 @@ def test_triton_detector_matches_the_pytorch_detector(
 def test_exports_load_with_their_own_runtime_and_backend_only(onnx_exports: dict[str, Path]) -> None:
     directory: Path = onnx_exports[DetectorBackend.DETR.value]
     settings: DetectorSettings = DetectorSettings(
-        backend=DetectorBackend.DETR, weights_path=str(directory), runtime=RuntimeKind.TRITON, triton_url=URL
+        backend=DetectorBackend.DETR, weights=str(directory), runtime=RuntimeKind.TRITON, triton_url=URL
     )
     with pytest.raises(ValueError, match="exported for runtime"):
         settings.build()

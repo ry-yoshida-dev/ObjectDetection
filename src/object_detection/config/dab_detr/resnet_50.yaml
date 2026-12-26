@@ -1,7 +1,7 @@
 detector:
   backend: dab_detr
-  weights_path: IDEA-Research/dab-detr-resnet-50
-  revision: null
+  weights: dab-detr-resnet-50
+  weights_license: null
   dataset_label_set: coco
   batch_size: 4
   device: auto

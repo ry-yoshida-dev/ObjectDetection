@@ -1,7 +1,7 @@
 detector:
   backend: conditional_detr
-  weights_path: microsoft/conditional-detr-resnet-50
-  revision: null
+  weights: conditional-detr-resnet-50
+  weights_license: null
   dataset_label_set: coco
   batch_size: 4
   device: auto

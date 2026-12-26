@@ -1,7 +1,7 @@
 detector:
   backend: deformable_detr
-  weights_path: SenseTime/deformable-detr-with-box-refine
-  revision: null
+  weights: deformable-detr-with-box-refine
+  weights_license: null
   dataset_label_set: coco
   batch_size: 4
   device: auto

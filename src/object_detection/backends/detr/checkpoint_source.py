@@ -1,91 +1,93 @@
 from dataclasses import dataclass
-from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-from hugging_face_account import HubSettings, PretrainedKeywords
+from hugging_face_account import PretrainedKeywords
+from license_kit import UseAssessment
+from model_downloader import DownloadedModel, ModelDownloader
 from transformers import AutoImageProcessor, AutoModelForObjectDetection, PreTrainedConfig, PreTrainedModel
 
+from ...weights import DETECTION_WEIGHTS
 from .image_processor import DetectionImageProcessor
 
+if TYPE_CHECKING:
+    from ...settings import DetectorSettings
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, kw_only=True)
 class CheckpointSource:
     """
-    Where a checkpoint's configuration, processor and weights are loaded from, with the Hub access of every call.
+    A checkpoint whose intended use has been checked, with every argument of the ``from_pretrained`` calls loading it.
 
-    The token, cache directory and offline mode come from ``hugging_face_account.HubSettings`` and are passed to each
-    ``from_pretrained`` call, so nothing depends on ``HF_TOKEN``, ``HF_HUB_CACHE`` or ``HF_HUB_OFFLINE``. Offline, a
-    repository id is replaced by its snapshot folder in the cache, so ``transformers`` sends no request at all.
+    The token, cache directory and offline mode come from the ``HubSettings`` of the downloader, so nothing depends on
+    ``HF_TOKEN``, ``HF_HUB_CACHE`` or ``HF_HUB_OFFLINE``.
 
     Attributes
     ----------
-    location : str
-        Hub repository id, or local directory, passed to ``from_pretrained``.
-    revision : str | None
-        Branch, tag or commit of the repository; None for ``main``. Ignored for local directories.
     keywords : PretrainedKeywords
-        Token, cache directory and offline mode of every call.
+        Location, revision, token, cache directory and offline mode of every call.
+    use_assessment : UseAssessment | None
+        Assessment of the intended use, or None when the downloader has no use policy.
     """
 
-    location: str
-    revision: str | None
     keywords: PretrainedKeywords
+    use_assessment: UseAssessment | None
 
     @classmethod
-    def of(cls, weights_path: str, revision: str | None, hub_settings: HubSettings) -> "CheckpointSource":
+    def resolve(cls, settings: "DetectorSettings", model_downloader: ModelDownloader) -> "CheckpointSource":
         """
-        Resolve a checkpoint named by a settings file.
+        Check the intended use of the checkpoint of PyTorch settings, then find where it loads from.
+
+        A checkpoint of ``DETECTION_WEIGHTS``, named by catalog name or repository id, is downloaded at its pinned
+        revision and verified against its digests, and loads from its snapshot folder without any request. Any other
+        ``weights``, a local directory or a Hub repository at ``revision``, is assessed against ``weights_license``,
+        or ``license_kit.UNDECLARED_LICENSE`` when it is None, before anything is fetched.
 
         Parameters
         ----------
-        weights_path : str
-            Hub repository id or local directory; an existing directory is read without touching the Hub, nor
-            resolving a token.
-        revision : str | None
-            Branch, tag or commit of the repository; None for ``main``.
-        hub_settings : HubSettings
-            Token, cache directory and offline mode.
+        settings : DetectorSettings
+            Settings naming the checkpoint.
+        model_downloader : ModelDownloader
+            Downloader with its Hub settings and use policy.
 
         Returns
         -------
         CheckpointSource
-            Source of the checkpoint.
+            The checkpoint to load.
 
         Raises
         ------
+        license_kit.UseRestrictionError
+            If the licensing does not permit the intended use.
         hugging_face_account.SnapshotNotCachedError
-            If the settings are offline and the revision is not completely in the cache.
-        hugging_face_account.UnsupportedEndpointError
-            If ``hub_settings`` names an endpoint other than the one of ``HF_ENDPOINT``, which ``transformers`` uses.
+            If the Hub settings are offline and a repository the catalog does not declare is not in the cache.
+        file_downloader.DownloadError
+            If a file of a catalog checkpoint cannot be downloaded or does not match its digest.
         """
-        if Path(weights_path).is_dir():
-            return cls.local(Path(weights_path))
+        if settings.weights in DETECTION_WEIGHTS:
+            model: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
+            return cls(
+                keywords=model_downloader.hub_settings.pretrained_keywords(str(model.directory)),
+                use_assessment=model.assessment,
+            )
+        use_assessment: UseAssessment | None = model_downloader.assess(
+            DETECTION_WEIGHTS, settings.weights, licensing=settings.weights_license
+        )
         return cls(
-            location=hub_settings.pretrained_location(weights_path, revision=revision),
-            revision=revision,
-            keywords=hub_settings.pretrained_keywords(),
+            keywords=model_downloader.hub_settings.pretrained_keywords(settings.weights, revision=settings.revision),
+            use_assessment=use_assessment,
         )
 
-    @classmethod
-    def local(cls, directory: Path) -> "CheckpointSource":
+    @property
+    def location(self) -> str:
         """
-        Read a checkpoint or export directory on disk, without any request.
-
-        Parameters
-        ----------
-        directory : Path
-            Directory holding ``config.json`` and ``preprocessor_config.json``, and the weights if they are loaded.
+        Where the checkpoint loads from, for messages.
 
         Returns
         -------
-        CheckpointSource
-            Source reading only local files.
+        str
+            Hub repository id or local directory.
         """
-        return cls(
-            location=str(directory),
-            revision=None,
-            keywords=PretrainedKeywords(token=False, cache_dir=None, local_files_only=True),
-        )
+        return self.keywords["pretrained_model_name_or_path"]
 
     def config_values(self) -> dict[str, object]:
         """
@@ -101,9 +103,7 @@ class CheckpointSource:
         OSError
             If the configuration cannot be found.
         """
-        values: dict[str, object] = PreTrainedConfig.get_config_dict(
-            self.location, revision=self.revision, **self.keywords
-        )[0]
+        values: dict[str, object] = PreTrainedConfig.get_config_dict(**self.keywords)[0]
         return values
 
     def load_processor(self) -> DetectionImageProcessor:
@@ -120,10 +120,7 @@ class CheckpointSource:
         OSError
             If the processor configuration cannot be found.
         """
-        return cast(
-            DetectionImageProcessor,
-            AutoImageProcessor.from_pretrained(self.location, revision=self.revision, **self.keywords),
-        )
+        return cast(DetectionImageProcessor, AutoImageProcessor.from_pretrained(**self.keywords))
 
     def load_model(self) -> PreTrainedModel:
         """
@@ -139,9 +136,4 @@ class CheckpointSource:
         OSError
             If the checkpoint cannot be found or has no safetensors weights.
         """
-        return cast(
-            PreTrainedModel,
-            AutoModelForObjectDetection.from_pretrained(
-                self.location, revision=self.revision, use_safetensors=True, **self.keywords
-            ),
-        )
+        return cast(PreTrainedModel, AutoModelForObjectDetection.from_pretrained(use_safetensors=True, **self.keywords))

@@ -1,7 +1,7 @@
 detector:
   backend: lw_detr
-  weights_path: AnnaZhang/lwdetr_small_30e_objects365
-  revision: null
+  weights: lwdetr_small_30e_objects365
+  weights_license: null
   dataset_label_set: objects365
   batch_size: 8
   device: auto

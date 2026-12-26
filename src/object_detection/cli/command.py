@@ -10,6 +10,7 @@ from typing import ClassVar, TextIO
 from geometry import Box2DFormat
 from hugging_face_account import HubSettings
 from inference_engine import Device, Precision
+from model_downloader import ModelDownloader
 
 from ..labels import DatasetLabelSet
 from ..options import DetectorBackend, PostProcessing
@@ -29,10 +30,10 @@ class DetectCommand:
     other options override them. Each image gets ``<stem>.json`` in the output directory, stating the ``box_format`` of
     its boxes (the detector's own unless ``--box-format`` asks for another) and listing every detection with its box in
     absolute pixels, confidence, class name, label set index and dataset category id. Checkpoints are fetched from the
-    Hugging Face Hub with the token of ``HF_TOKEN`` or the stored login; ``--hub-cache-directory`` and ``--offline``
-    choose the cache and forbid requests. Images are read
-    one mini-batch at a time, upright as their EXIF orientation says; files that cannot be used are reported on the
-    error stream and skipped. Invalid arguments are reported before the model is loaded.
+    Hugging Face Hub with the token of ``HF_TOKEN`` or the stored login, catalog weights at their pinned revision and
+    verified against their digests; ``--hub-cache-directory`` and ``--offline`` choose the cache and forbid requests.
+    Images are read one mini-batch at a time, upright as their EXIF orientation says; files that cannot be used are
+    reported on the error stream and skipped. Invalid arguments are reported before the model is loaded.
 
     Installed as the ``object-detect`` script.
     """
@@ -86,11 +87,15 @@ class DetectCommand:
         output_directory: Path = namespace.output_directory
         output_directory.mkdir(parents=True, exist_ok=True)
         images: ImageFileStream = ImageFileStream(image_paths, warnings)
-        hub_settings: HubSettings = HubSettings(
-            cache_directory=namespace.hub_cache_directory, is_offline=bool(namespace.offline)
+        hub_cache_directory: Path | None = namespace.hub_cache_directory
+        model_downloader: ModelDownloader = ModelDownloader(
+            hub_settings=HubSettings(
+                cache_directory=None if hub_cache_directory is None else str(hub_cache_directory),
+                is_offline=bool(namespace.offline),
+            )
         )
         box_format: Box2DFormat | None = None if namespace.box_format is None else Box2DFormat(namespace.box_format)
-        for batch in settings.build(hub_settings=hub_settings).iter_detect_batches(images):
+        for batch in settings.build(model_downloader).iter_detect_batches(images):
             paths: list[Path] = [images.pending_paths.popleft() for _ in range(len(batch))]
             for path, document in zip(paths, cls._documents(paths, batch, box_format), strict=True):
                 text: str = json.dumps(document, indent=2, ensure_ascii=False)
@@ -112,7 +117,9 @@ class DetectCommand:
         parser.add_argument("--recursive", action="store_true", help="search sub-directories too")
         parser.add_argument("--preset", help="packaged preset as backend/name, e.g. d_fine/medium_coco")
         parser.add_argument("--config", type=Path, help="YAML file in the preset format")
-        parser.add_argument("--weights", help="Hugging Face Hub model id or local checkpoint; needs --backend")
+        parser.add_argument(
+            "--weights", help="catalog weights, Hugging Face Hub model id or local checkpoint; needs --backend"
+        )
         parser.add_argument("--backend", type=DetectorBackend, choices=list(DetectorBackend))
         parser.add_argument(
             "--dataset-label-set",
@@ -155,7 +162,7 @@ class DetectCommand:
                 parser.error("--weights needs --backend.")
             settings = DetectorSettings(
                 backend=namespace.backend,
-                weights_path=str(namespace.weights),
+                weights=str(namespace.weights),
                 dataset_label_set=namespace.dataset_label_set,
             )
         post_processing: PostProcessing = settings.post_processing

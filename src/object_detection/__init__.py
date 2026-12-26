@@ -1,7 +1,7 @@
 """
 Closed-set object detection behind one interface, with classes mapped onto the label sets of public datasets.
 
-Label sets, checkpoint licensing, options and NumPy result types import without ``torch``; the names that need it
+Label sets, the checkpoint catalog, options and NumPy result types import without ``torch``; the names that need it
 (settings, detectors, presets, the one-config entry, device-resident results and the runtime options of
 ``inference_engine``) and the visualization names, which need OpenCV through ``image_drawing``, are imported on first
 access.
@@ -11,9 +11,9 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 from .labels import Category, CategoryRow, CheckpointLabelMap, DatasetLabelSet, LabelLayout, LabelSet
-from .licensing import UNDECLARED_LICENSE, CheckpointCatalog, CheckpointLicensing, CheckpointOrigin, TrainingDataset
 from .options import DetectorBackend, PostProcessing
 from .result import Detection, DetectionBatch, DetectionResult, ImageSize
+from .weights import DETECTION_WEIGHTS
 
 if TYPE_CHECKING:
     from inference_engine import (
@@ -90,13 +90,10 @@ def __getattr__(name: str) -> object:
 
 
 __all__ = [
-    "UNDECLARED_LICENSE",
+    "DETECTION_WEIGHTS",
     "Category",
     "CategoryRow",
-    "CheckpointCatalog",
     "CheckpointLabelMap",
-    "CheckpointLicensing",
-    "CheckpointOrigin",
     "ColorMode",
     "ColorPalette",
     "ContrastTextColor",
@@ -132,7 +129,6 @@ __all__ = [
     "RuntimeKind",
     "ScaledLength",
     "TensorRTOptions",
-    "TrainingDataset",
     "TritonModelConfig",
     "TritonProtocol",
     "VisualizerConfig",

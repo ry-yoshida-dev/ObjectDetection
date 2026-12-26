@@ -9,7 +9,7 @@ import pytest
 import torch
 from array_type import Int64Array
 from hugging_face_account import HubSettings
-from license_kit import UsePolicy
+from model_downloader import ModelDownloader
 from PIL import Image
 
 from object_detection import (
@@ -24,14 +24,13 @@ from object_detection import (
     PostProcessing,
 )
 from object_detection.cli import DetectCommand
-from object_detection.licensing import CheckpointLicensing
 from object_detection.tensor_result import DetectionTensors
 
 
 class StubDetector(ObjectDetector):
     BACKENDS: ClassVar[frozenset[DetectorBackend]] = frozenset(DetectorBackend)
     received_settings: ClassVar[list[DetectorSettings]] = []
-    received_hub_settings: ClassVar[list[HubSettings | None]] = []
+    received_downloaders: ClassVar[list[ModelDownloader | None]] = []
 
     @property
     def label_set(self) -> LabelSet:
@@ -60,19 +59,13 @@ class StubDetector(ObjectDetector):
 
 @pytest.fixture(autouse=True)
 def stub_build(monkeypatch: pytest.MonkeyPatch) -> None:
-    def build(
-        settings: DetectorSettings,
-        *,
-        hub_settings: HubSettings | None = None,
-        use_policy: UsePolicy | None = None,
-        licensing: CheckpointLicensing | None = None,
-    ) -> ObjectDetector:
+    def build(settings: DetectorSettings, model_downloader: ModelDownloader | None = None) -> ObjectDetector:
         StubDetector.received_settings.append(settings)
-        StubDetector.received_hub_settings.append(hub_settings)
+        StubDetector.received_downloaders.append(model_downloader)
         return StubDetector(settings)
 
     StubDetector.received_settings.clear()
-    StubDetector.received_hub_settings.clear()
+    StubDetector.received_downloaders.clear()
     monkeypatch.setattr(DetectorSettings, "build", build)
 
 
@@ -128,7 +121,7 @@ def test_boxes_are_written_in_the_requested_format(tmp_path: Path) -> None:
     assert document["detections"][0]["box"] == [2.0, 1.0, 4.0, 2.0]
 
 
-def test_hub_options_reach_the_hub_settings(tmp_path: Path) -> None:
+def test_hub_options_reach_the_model_downloader(tmp_path: Path) -> None:
     write_images(tmp_path, ["a.png"])
     run(
         tmp_path / "a.png",
@@ -140,7 +133,9 @@ def test_hub_options_reach_the_hub_settings(tmp_path: Path) -> None:
         "--output-directory",
         tmp_path / "out",
     )
-    assert StubDetector.received_hub_settings == [HubSettings(cache_directory=tmp_path / "cache", is_offline=True)]
+    assert StubDetector.received_downloaders == [
+        ModelDownloader(hub_settings=HubSettings(cache_directory=str(tmp_path / "cache"), is_offline=True))
+    ]
 
 
 def test_unusable_files_are_skipped(tmp_path: Path) -> None:
@@ -178,7 +173,7 @@ def test_overrides_reach_the_settings(tmp_path: Path) -> None:
         tmp_path / "out",
     )
     settings: DetectorSettings = StubDetector.received_settings[0]
-    assert settings.weights_path == "my/model"
+    assert settings.weights == "my/model"
     assert settings.backend is DetectorBackend.D_FINE
     assert settings.dataset_label_set is DatasetLabelSet.OBJECTS365
     assert settings.post_processing == PostProcessing(

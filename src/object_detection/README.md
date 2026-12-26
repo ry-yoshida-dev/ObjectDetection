@@ -9,10 +9,10 @@ Model-independent detector interface, settings and result types for closed-set o
 | Component | Description |
 | --------- | ----------- |
 | [detector.py](./detector.py) | `ObjectDetector`, the runtime-independent base with `detect`, `detect_images`, `iter_detect_images` and `detect_tensors`. |
-| [settings.py](./settings.py) | `DetectorSettings`, everything needed to load and run a detector; `build()` loads it after checking a use policy, `export_onnx` and `export_triton` export it. |
-| [detection_config.py](./detection_config.py) | `DetectionConfig`, the detector, Hub, use policy and visualizer sections of one config (e.g. Hydra), built with `DictConfigHandler`. |
-| [preset_catalog.py](./preset_catalog.py) | `PresetCatalog`, listing and loading the YAML presets into `DetectorSettings`, and the licensing of each. |
-| [licensing/](./licensing/README.md) | Licensing and origin of every preset checkpoint, as `license_kit` data. |
+| [settings.py](./settings.py) | `DetectorSettings`, everything needed to load and run a detector; `build(model_downloader)` loads it after checking the downloader's use policy, `export_onnx` and `export_triton` export it. |
+| [detection_config.py](./detection_config.py) | `DetectionConfig`, the detector, model downloader (Hub settings), use policy and visualizer sections of one config (e.g. Hydra), built with `DictConfigHandler`. |
+| [preset_catalog.py](./preset_catalog.py) | `PresetCatalog`, listing and loading the YAML presets into `DetectorSettings`, and the catalog weights of each. |
+| [weights/](./weights/README.md) | `DETECTION_WEIGHTS`, the `ModelCatalog` of every preset checkpoint: pinned files, licensing and origin. |
 | [options/](./options/README.md) | Options composing `DetectorSettings`. |
 | [labels/](./labels/README.md) | Dataset label sets and the mapping of checkpoint output columns onto them. |
 | [config/](./config/README.md) | YAML presets of every backend. |

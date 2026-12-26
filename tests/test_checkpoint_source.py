@@ -3,38 +3,82 @@ from pathlib import Path
 
 import pytest
 from conftest import CheckpointFactory
-from hugging_face_account import (
-    AccessToken,
-    GivenCredential,
-    HubSettings,
-    PretrainedKeywords,
-    SnapshotNotCachedError,
-)
+from file_downloader import DownloadError
+from hugging_face_account import AccessToken, HubSettings, PretrainedKeywords, SnapshotNotCachedError
+from license_kit import LicenseExpression
+from model_downloader import DownloadedModel, ModelCatalog, ModelDownloader
 from transformers import AutoImageProcessor, AutoModelForObjectDetection
 
-from object_detection import DetectorBackend, DetectorSettings, PresetCatalog
+from object_detection import DETECTION_WEIGHTS, DetectorBackend, DetectorSettings, PresetCatalog
 from object_detection.backends.detr import CheckpointConfig, CheckpointSource
 
 TOKEN: AccessToken = AccessToken.parse("hf_test_token_not_real")
+DETR: DetectorSettings = PresetCatalog.load(DetectorBackend.DETR, "resnet_50")
 
 
-def test_hub_checkpoints_take_the_settings_of_every_call(tmp_path: Path) -> None:
-    settings: HubSettings = HubSettings(credential=GivenCredential(TOKEN), cache_directory=tmp_path)
-    source: CheckpointSource = CheckpointSource.of("owner/model", "0123abc", settings)
+def downloader_with_token(cache: Path) -> ModelDownloader:
+    return ModelDownloader(hub_settings=HubSettings(cache_directory=str(cache)).with_token(TOKEN))
+
+
+def test_other_hub_repositories_take_the_settings_and_revision_of_every_call(tmp_path: Path) -> None:
+    settings: DetectorSettings = DetectorSettings(
+        backend=DetectorBackend.DETR, weights="owner/model", revision="0123abc"
+    )
+    source: CheckpointSource = CheckpointSource.resolve(settings, downloader_with_token(tmp_path))
     assert source.location == "owner/model"
-    assert source.revision == "0123abc"
-    assert source.keywords == PretrainedKeywords(token=TOKEN.secret, cache_dir=tmp_path, local_files_only=False)
+    assert source.keywords == PretrainedKeywords(
+        pretrained_model_name_or_path="owner/model",
+        revision="0123abc",
+        token=TOKEN.secret,
+        cache_dir=tmp_path,
+        local_files_only=False,
+    )
+    assert source.use_assessment is None
+
+
+def test_catalog_weights_load_from_their_verified_snapshot_folder(
+    checkpoint_factory: CheckpointFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot: Path = checkpoint_factory(DetectorBackend.DETR, "category_id_coco_placeholders")
+    requests: list[tuple[ModelCatalog, str]] = []
+
+    def resolve(
+        downloader: ModelDownloader,
+        catalog: ModelCatalog,
+        name_or_path: str,
+        *,
+        licensing: LicenseExpression | None = None,
+        companions: tuple[str, ...] = (),
+    ) -> DownloadedModel:
+        del downloader, licensing, companions
+        requests.append((catalog, name_or_path))
+        return DownloadedModel(
+            path=snapshot / "model.safetensors",
+            companion_paths=(snapshot / "config.json",),
+            directory=snapshot,
+            weights=catalog.get(name_or_path),
+            assessment=None,
+        )
+
+    monkeypatch.setattr(ModelDownloader, "resolve", resolve)
+    for weights in ("detr-resnet-50", "facebook/detr-resnet-50"):
+        settings: DetectorSettings = dataclasses.replace(DETR, weights=weights)
+        source: CheckpointSource = CheckpointSource.resolve(settings, ModelDownloader())
+        assert source.location == str(snapshot)
+        assert source.keywords["local_files_only"]
+        assert CheckpointConfig.read(source).model_type == "detr"
+    assert requests == [(DETECTION_WEIGHTS, "detr-resnet-50"), (DETECTION_WEIGHTS, "facebook/detr-resnet-50")]
 
 
 def test_offline_settings_fail_before_any_request_for_an_uncached_checkpoint(tmp_path: Path) -> None:
-    settings: HubSettings = HubSettings(cache_directory=tmp_path, is_offline=True)
+    offline: ModelDownloader = ModelDownloader(hub_settings=HubSettings(cache_directory=str(tmp_path), is_offline=True))
     with pytest.raises(SnapshotNotCachedError):
-        CheckpointSource.of("owner/model", None, settings)
-    with pytest.raises(SnapshotNotCachedError):
-        PresetCatalog.load(DetectorBackend.DETR, "resnet_50").build(hub_settings=settings)
+        DetectorSettings(backend=DetectorBackend.DETR, weights="owner/model").build(offline)
+    with pytest.raises(DownloadError, match="detr-resnet-50"):
+        DETR.build(offline)
 
 
-def test_local_directories_neither_touch_the_hub_nor_resolve_a_token(
+def test_local_directories_neither_touch_the_hub_nor_the_catalog_nor_resolve_a_token(
     checkpoint_factory: CheckpointFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def refuse(self: HubSettings) -> AccessToken | None:
@@ -42,53 +86,32 @@ def test_local_directories_neither_touch_the_hub_nor_resolve_a_token(
 
     monkeypatch.setattr(HubSettings, "token", refuse)
     directory: Path = checkpoint_factory(DetectorBackend.DETR, "category_id_coco_placeholders")
-    source: CheckpointSource = CheckpointSource.of(str(directory), "ignored", HubSettings())
-    assert source == CheckpointSource.local(directory)
+    settings: DetectorSettings = DetectorSettings(backend=DetectorBackend.DETR, weights=str(directory))
+    source: CheckpointSource = CheckpointSource.resolve(settings, ModelDownloader())
+    assert source.location == str(directory)
     assert source.keywords["local_files_only"]
-    assert CheckpointConfig.read(source).model_type == "detr"
-    settings: DetectorSettings = DetectorSettings(backend=DetectorBackend.DETR, weights_path=str(directory))
-    assert settings.build(hub_settings=HubSettings()).label_set.name == str(directory)
+    assert source.keywords["token"] is False
+    assert settings.build().label_set.name == str(directory)
 
 
-def test_every_load_passes_the_revision_and_keywords(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    calls: list[tuple[str, dict[str, object]]] = []
+def test_every_load_passes_the_keywords(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[dict[str, object]] = []
 
-    def record(name: str) -> object:
-        def from_pretrained(location: str, **keywords: object) -> object:
-            calls.append((location, keywords))
-            return {}
+    def from_pretrained(**keywords: object) -> object:
+        calls.append(keywords)
+        return {}
 
-        return from_pretrained
-
-    monkeypatch.setattr(AutoImageProcessor, "from_pretrained", record("processor"))
-    monkeypatch.setattr(AutoModelForObjectDetection, "from_pretrained", record("model"))
-    source: CheckpointSource = CheckpointSource.of(
-        "owner/model", "v1", HubSettings(credential=GivenCredential(TOKEN), cache_directory=tmp_path)
-    )
+    monkeypatch.setattr(AutoImageProcessor, "from_pretrained", from_pretrained)
+    monkeypatch.setattr(AutoModelForObjectDetection, "from_pretrained", from_pretrained)
+    settings: DetectorSettings = DetectorSettings(backend=DetectorBackend.DETR, weights="owner/model", revision="v1")
+    source: CheckpointSource = CheckpointSource.resolve(settings, downloader_with_token(tmp_path))
     source.load_processor()
     source.load_model()
     expected: dict[str, object] = {
+        "pretrained_model_name_or_path": "owner/model",
         "revision": "v1",
         "token": TOKEN.secret,
         "cache_dir": tmp_path,
         "local_files_only": False,
     }
-    assert calls[0] == ("owner/model", expected)
-    assert calls[1] == ("owner/model", {**expected, "use_safetensors": True})
-
-
-def test_settings_pass_their_revision(monkeypatch: pytest.MonkeyPatch) -> None:
-    sources: list[CheckpointSource] = []
-
-    def read(source: CheckpointSource) -> CheckpointConfig:
-        sources.append(source)
-        raise OSError("stop before loading")
-
-    monkeypatch.setattr(CheckpointConfig, "read", read)
-    settings: DetectorSettings = dataclasses.replace(
-        PresetCatalog.load(DetectorBackend.DETR, "resnet_50"), revision="1d5f47bd3bdd2c4bbfa585418ffe6da5028b4c0b"
-    )
-    with pytest.raises(OSError, match="stop"):
-        settings.build(hub_settings=HubSettings(credential=GivenCredential(TOKEN)))
-    assert sources[0].revision == "1d5f47bd3bdd2c4bbfa585418ffe6da5028b4c0b"
-    assert sources[0].keywords["token"] == TOKEN.secret
+    assert calls == [expected, {**expected, "use_safetensors": True}]

@@ -3,9 +3,9 @@ from typing import ClassVar
 
 import torch
 from array_type import Int64Array
-from hugging_face_account import HubSettings
 from inference_engine import GraphRuntime, TorchGraphRuntime, TorchRuntime
 from license_kit import UseAssessment
+from model_downloader import ModelDownloader
 from PIL import Image
 
 from ...detector import ObjectDetector
@@ -85,43 +85,39 @@ class DetrDetector(ObjectDetector):
         self.class_indices_of(settings.post_processing)
 
     @classmethod
-    def from_checkpoint(
-        cls,
-        settings: DetectorSettings,
-        hub_settings: HubSettings,
-        use_assessment: UseAssessment | None = None,
-    ) -> "DetrDetector":
+    def from_checkpoint(cls, settings: DetectorSettings, model_downloader: ModelDownloader) -> "DetrDetector":
         """
-        Load a checkpoint to run with PyTorch.
+        Load a checkpoint to run with PyTorch, after checking its intended use.
 
-        The configuration is checked before the weights are loaded, and only safetensors weights are loaded.
+        The use is checked before anything is downloaded, the configuration before the weights are loaded, and only
+        safetensors weights are loaded.
 
         Parameters
         ----------
         settings : DetectorSettings
             Settings with ``runtime`` ``PYTORCH``.
-        hub_settings : HubSettings
-            Token, cache directory and offline mode of every download.
-        use_assessment : UseAssessment | None
-            Assessment of the intended use, checked by the caller before this call; None when none was checked.
+        model_downloader : ModelDownloader
+            Downloader with its Hub settings and use policy.
 
         Returns
         -------
         DetrDetector
-            Detector on the device and precision of the settings.
+            Detector on the device and precision of the settings, with the assessment of the intended use.
 
         Raises
         ------
+        license_kit.UseRestrictionError
+            If the licensing does not permit the intended use.
         ValueError
             If the checkpoint has another architecture or its labels do not match ``dataset_label_set``.
         OSError
             If the checkpoint cannot be found or has no safetensors weights.
         """
-        source: CheckpointSource = CheckpointSource.of(settings.weights_path, settings.revision, hub_settings)
+        source: CheckpointSource = CheckpointSource.resolve(settings, model_downloader)
         checkpoint: CheckpointConfig = CheckpointConfig.read(source)
         checkpoint.validate(settings.backend)
         scoring: ClassScoring = checkpoint.class_scoring(settings.backend)
-        label_map: CheckpointLabelMap = checkpoint.label_map(settings.dataset_label_set, settings.weights_path)
+        label_map: CheckpointLabelMap = checkpoint.label_map(settings.dataset_label_set, settings.weights)
         processor: DetectionImageProcessor = source.load_processor()
         graph: TorchGraphRuntime = TorchGraphRuntime(
             DetectionGraph(source.load_model()),
@@ -129,7 +125,7 @@ class DetrDetector(ObjectDetector):
             DetectionGraph.INPUT_NAMES,
             DetectionGraph.OUTPUT_NAMES,
         )
-        return cls(settings, processor, graph, label_map, scoring, use_assessment=use_assessment)
+        return cls(settings, processor, graph, label_map, scoring, use_assessment=source.use_assessment)
 
     @property
     def label_set(self) -> LabelSet:

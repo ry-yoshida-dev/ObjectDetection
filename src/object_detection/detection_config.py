@@ -1,12 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from dictconfig_handler import DictConfigHandler
-from hugging_face_account import Credential, HubConfig
-from license_kit import UsePolicyConfig
+from license_kit import UsePolicy
+from model_downloader import ModelDownloader
 from omegaconf import DictConfig, OmegaConf
 
-from .licensing import CheckpointLicensing
 from .settings import DetectorSettings
 from .visualization import VisualizerConfig
 
@@ -18,29 +17,27 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, kw_only=True)
 class DetectionConfig:
     """
-    Everything a configuration file states about a detector: the detector itself, Hub access, the intended use and
-    the drawing of results, each in its own section.
+    Everything a configuration file states about a detector: the detector itself, the downloader of its weights with
+    its Hub access and intended use, and the drawing of results, each in its own section.
 
     Every section maps one-to-one onto the fields of its dataclass (enums by value, nested dataclasses as nested
     sections), as in the presets, so a Hydra config chooses a preset in its defaults list and overrides any field
-    from the command line. ``from_config`` builds each section with ``DictConfigHandler``; only ``detector`` is
-    required.
+    from the command line, e.g. ``model_downloader.hub_settings.is_offline=true``. ``from_config`` builds each section
+    with ``DictConfigHandler``; only ``detector`` is required.
 
     Attributes
     ----------
     detector : DetectorSettings
         Backend, weights, label set, post-processing, batching and runtime: the ``detector`` section of a preset.
-    hub : HubConfig
-        Token source, endpoint, cache directory and offline mode of every download; never a token.
-    use_policy : UsePolicyConfig | None
-        Intended use checked against the checkpoint's licensing before anything is downloaded; None checks nothing.
+    model_downloader : ModelDownloader
+        Downloader of the weights: its ``hub_settings`` (token source, endpoint, cache directory and offline mode,
+        never a token) and the use policy checked against the licensing of the weights before anything is downloaded.
     visualizer : VisualizerConfig
         Style and drawing backend of ``build_visualizer``.
     """
 
     detector: DetectorSettings
-    hub: HubConfig = field(default_factory=HubConfig)
-    use_policy: UsePolicyConfig | None = None
+    model_downloader: ModelDownloader = field(default_factory=ModelDownloader)
     visualizer: VisualizerConfig = field(default_factory=VisualizerConfig)
 
     @classmethod
@@ -49,7 +46,7 @@ class DetectionConfig:
         cfg: DictConfig,
         *,
         detector_key: str = "detector",
-        hub_key: str = "hub",
+        model_downloader_key: str = "model_downloader",
         use_policy_key: str = "use_policy",
         visualizer_key: str = "visualizer",
     ) -> "DetectionConfig":
@@ -62,10 +59,11 @@ class DetectionConfig:
             Config holding the sections, such as the ``cfg`` of a ``@hydra.main`` function.
         detector_key : str
             Dot-separated key of the ``DetectorSettings`` section, which must be present.
-        hub_key : str
-            Key of the ``HubConfig`` section; absent or ``null`` takes the defaults.
+        model_downloader_key : str
+            Key of the ``ModelDownloader`` section, holding ``hub_settings``; absent or ``null`` takes the defaults.
         use_policy_key : str
-            Key of the ``UsePolicyConfig`` section; absent or ``null`` checks no use.
+            Key of the ``license_kit.UsePolicy`` section, the downloader's use policy; absent or ``null`` checks no
+            use.
         visualizer_key : str
             Key of the ``VisualizerConfig`` section; absent or ``null`` takes the defaults.
 
@@ -84,28 +82,26 @@ class DetectionConfig:
             If a section has an unknown or missing field, or an invalid value.
         """
         handler: DictConfigHandler = DictConfigHandler(cfg=cfg)
-        # A use policy has no defaults to build from, so an absent section means that no use is checked.
-        is_use_checked: bool = OmegaConf.select(cfg, use_policy_key) is not None
+        model_downloader: ModelDownloader = handler.build_dataclass(
+            ModelDownloader, key=model_downloader_key, is_empty_allowed=True
+        )
+        if OmegaConf.select(cfg, use_policy_key) is not None:
+            # A dataclass builder does not build an optional nested section, so the policy has a section of its own.
+            model_downloader = replace(
+                model_downloader, use_policy=handler.build_dataclass(UsePolicy, key=use_policy_key)
+            )
         return cls(
             detector=handler.build_dataclass(DetectorSettings, key=detector_key),
-            hub=handler.build_dataclass(HubConfig, key=hub_key, is_empty_allowed=True),
-            use_policy=handler.build_dataclass(UsePolicyConfig, key=use_policy_key) if is_use_checked else None,
+            model_downloader=model_downloader,
             visualizer=handler.build_dataclass(VisualizerConfig, key=visualizer_key, is_empty_allowed=True),
         )
 
-    def build(
-        self, *, credential: Credential | None = None, licensing: CheckpointLicensing | None = None
-    ) -> "ObjectDetector":
+    def build(self) -> "ObjectDetector":
         """
-        Load the detector, after checking the use policy, as ``DetectorSettings.build`` does.
+        Load the detector with the downloader, after checking the use policy, as ``DetectorSettings.build`` does.
 
-        Parameters
-        ----------
-        credential : Credential | None
-            Credential replacing the configured token source, e.g. ``GivenCredential`` with a token from the
-            program's secret storage; None takes ``hub.credential``.
-        licensing : CheckpointLicensing | None
-            Licensing of a checkpoint the catalog does not know; None looks it up in ``CheckpointCatalog``.
+        A token the program holds replaces the configured token source through ``HubSettings.with_token``: replace
+        ``model_downloader`` by a downloader whose ``hub_settings`` carry the token.
 
         Returns
         -------
@@ -121,11 +117,7 @@ class DetectionConfig:
         OSError
             If the checkpoint cannot be found or has no safetensors weights.
         """
-        return self.detector.build(
-            hub_settings=self.hub.to_settings(credential),
-            use_policy=None if self.use_policy is None else self.use_policy.to_policy(),
-            licensing=licensing,
-        )
+        return self.detector.build(self.model_downloader)
 
     def build_visualizer(self) -> "DetectionVisualizer":
         """

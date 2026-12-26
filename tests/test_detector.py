@@ -40,7 +40,7 @@ def images() -> list[Image.Image]:
 def coco_settings(directory: Path, backend: DetectorBackend) -> DetectorSettings:
     return DetectorSettings(
         backend=backend,
-        weights_path=str(directory),
+        weights=str(directory),
         dataset_label_set=DatasetLabelSet.COCO,
         device=Device.CPU,
         batch_size=2,
@@ -172,7 +172,7 @@ def test_custom_checkpoints_use_their_own_labels(checkpoint_factory: CheckpointF
     build_model(DetectorBackend.RT_DETR, {0: "helmet", 1: "vest"}).save_pretrained(tmp_path)
     save_processor(DetectorBackend.RT_DETR, tmp_path)
     settings: DetectorSettings = DetectorSettings(
-        backend=DetectorBackend.RT_DETR, weights_path=str(tmp_path), device=Device.CPU, post_processing=EVERY_CLASS
+        backend=DetectorBackend.RT_DETR, weights=str(tmp_path), device=Device.CPU, post_processing=EVERY_CLASS
     )
     result: DetectionResult = settings.build().detect(images()[0])
     assert result.label_set.name == str(tmp_path)

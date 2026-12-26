@@ -1,7 +1,7 @@
 detector:
   backend: rt_detr
-  weights_path: PekingU/rtdetr_r34vd
-  revision: null
+  weights: rtdetr_r34vd
+  weights_license: null
   dataset_label_set: coco
   batch_size: 8
   device: auto

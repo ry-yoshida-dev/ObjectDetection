@@ -3,7 +3,6 @@ from pathlib import Path
 from typing import ClassVar
 
 import torch
-from hugging_face_account import HubSettings
 from inference_engine import (
     GraphDestination,
     GraphExportTarget,
@@ -14,6 +13,7 @@ from inference_engine import (
     TritonModelRepository,
     TritonRepositoryTarget,
 )
+from model_downloader import ModelDownloader
 from PIL import Image
 from transformers import PreTrainedModel
 
@@ -64,7 +64,7 @@ class DetectorOnnxExporter:
     exporter: OnnxExporter = field(default_factory=OnnxExporter)
 
     def export(
-        self, settings: DetectorSettings, directory: Path, hub_settings: HubSettings | None = None
+        self, settings: DetectorSettings, directory: Path, model_downloader: ModelDownloader
     ) -> DetectorExportManifest:
         """
         Export the graph of the checkpoint of ``settings`` as a file that ONNX Runtime runs.
@@ -75,8 +75,8 @@ class DetectorOnnxExporter:
             Backend and checkpoint; ``device`` and ``precision`` are ignored, the graph is float32.
         directory : Path
             Directory to write; created when missing.
-        hub_settings : HubSettings | None
-            Token, cache directory and offline mode of the download; None takes ``HubSettings()``.
+        model_downloader : ModelDownloader
+            Downloader with its Hub settings and the use policy checked before the weights are loaded.
 
         Returns
         -------
@@ -85,18 +85,20 @@ class DetectorOnnxExporter:
 
         Raises
         ------
+        license_kit.UseRestrictionError
+            If the licensing does not permit the intended use.
         ValueError
             If ``settings.runtime`` is not ``PYTORCH``, the backend cannot be exported, or the checkpoint belongs to
             another backend.
         """
-        source: CheckpointSource = self._source(settings, hub_settings)
+        source: CheckpointSource = self._source(settings, model_downloader)
         return self._export(settings, source, directory, OnnxFileTarget(directory))
 
     def export_triton(
         self,
         settings: DetectorSettings,
         directory: Path,
-        hub_settings: HubSettings | None = None,
+        model_downloader: ModelDownloader,
         model_name_prefix: str | None = None,
         config: TritonModelConfig | None = None,
     ) -> DetectorExportManifest:
@@ -113,11 +115,11 @@ class DetectorOnnxExporter:
             Backend and checkpoint; ``device`` and ``precision`` are ignored, the graph is float32.
         directory : Path
             Directory to write; created when missing.
-        hub_settings : HubSettings | None
-            Token, cache directory and offline mode of the download; None takes ``HubSettings()``.
+        model_downloader : ModelDownloader
+            Downloader with its Hub settings and the use policy checked before the weights are loaded.
         model_name_prefix : str | None
             Prefix of the model name, followed by ``_`` and ``DETECTOR_ROLE``; None takes the last component of
-            ``settings.weights_path``.
+            ``settings.weights``.
         config : TritonModelConfig | None
             Serving options of the model; None runs every request as sent.
 
@@ -128,19 +130,21 @@ class DetectorOnnxExporter:
 
         Raises
         ------
+        license_kit.UseRestrictionError
+            If the licensing does not permit the intended use.
         ValueError
             If ``settings.runtime`` is not ``PYTORCH``, the backend cannot be exported, the checkpoint belongs to
             another backend, or the model name is not a valid directory name.
         """
-        source: CheckpointSource = self._source(settings, hub_settings)
+        source: CheckpointSource = self._source(settings, model_downloader)
         target: TritonRepositoryTarget = TritonRepositoryTarget(
             TritonModelRepository(directory / DetectorExportManifest.TRITON_REPOSITORY_DIRECTORY),
-            Path(settings.weights_path).name if model_name_prefix is None else model_name_prefix,
+            Path(settings.weights).name if model_name_prefix is None else model_name_prefix,
             TritonModelConfig() if config is None else config,
         )
         return self._export(settings, source, directory, target)
 
-    def _source(self, settings: DetectorSettings, hub_settings: HubSettings | None) -> CheckpointSource:
+    def _source(self, settings: DetectorSettings, model_downloader: ModelDownloader) -> CheckpointSource:
         if settings.runtime is not RuntimeKind.PYTORCH:
             raise ValueError(f"export from a checkpoint with runtime {RuntimeKind.PYTORCH}. got {settings.runtime}")
         if settings.backend not in self.EXPORTABLE_BACKENDS:
@@ -148,9 +152,7 @@ class DetectorOnnxExporter:
                 f"{settings.backend} detectors cannot be exported to ONNX. "
                 + f"exportable: {sorted(backend.value for backend in self.EXPORTABLE_BACKENDS)}"
             )
-        source: CheckpointSource = CheckpointSource.of(
-            settings.weights_path, settings.revision, HubSettings() if hub_settings is None else hub_settings
-        )
+        source: CheckpointSource = CheckpointSource.resolve(settings, model_downloader)
         CheckpointConfig.read(source).validate(settings.backend)
         return source
 
@@ -177,7 +179,7 @@ class DetectorOnnxExporter:
         processor.save_pretrained(directory)
         manifest: DetectorExportManifest = DetectorExportManifest(
             backend=settings.backend,
-            source_weights_path=settings.weights_path,
+            source_weights=settings.weights,
             runtime=target.runtime,
             detector=graph_destination.name,
         )

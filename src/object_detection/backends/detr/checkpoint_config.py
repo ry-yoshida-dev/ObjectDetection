@@ -51,19 +51,19 @@ class CheckpointConfig:
         ValueError
             If it lacks a ``model_type`` or an ``id2label`` of string labels keyed by integers.
         """
-        weights_path: str = source.location
+        location: str = source.location
         values: dict[str, object] = source.config_values()
         model_type: object = values.get("model_type")
         raw_id2label: object = values.get("id2label")
         use_focal_loss: object = values.get("use_focal_loss")
         if not isinstance(model_type, str):
-            raise ValueError(f"the configuration of {weights_path} has no model_type.")
+            raise ValueError(f"the configuration of {location} has no model_type.")
         if not isinstance(raw_id2label, dict) or not raw_id2label:
-            raise ValueError(f"the configuration of {weights_path} has no id2label.")
+            raise ValueError(f"the configuration of {location} has no id2label.")
         id2label: dict[int, str] = {}
         for key, label in cast(dict[object, object], raw_id2label).items():
             if not isinstance(label, str) or not str(key).isdigit():
-                raise ValueError(f"id2label of {weights_path} must map integers to strings. got {key!r}: {label!r}")
+                raise ValueError(f"id2label of {location} must map integers to strings. got {key!r}: {label!r}")
             id2label[int(str(key))] = label
         return cls(
             model_type=model_type,

@@ -1,7 +1,7 @@
 detector:
   backend: d_fine
-  weights_path: ustc-community/dfine-small-obj2coco
-  revision: null
+  weights: dfine-small-obj2coco
+  weights_license: null
   dataset_label_set: coco
   batch_size: 8
   device: auto

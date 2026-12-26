@@ -6,10 +6,11 @@ from typing import ClassVar, cast
 
 import yaml
 from dataclass_initializer import DataclassInitializer
+from model_downloader import ModelWeights
 
-from .licensing import CheckpointCatalog, CheckpointLicensing
 from .options import DetectorBackend
 from .settings import DetectorSettings
+from .weights import DETECTION_WEIGHTS
 
 
 class PresetCatalog:
@@ -76,9 +77,9 @@ class PresetCatalog:
         return cls.parse(preset.read_text(encoding="utf-8"), source=f"{backend}/{name}")
 
     @classmethod
-    def licensing(cls, backend: DetectorBackend, name: str) -> CheckpointLicensing:
+    def weights_of(cls, backend: DetectorBackend, name: str) -> ModelWeights:
         """
-        Look up the licensing and origin of the checkpoint of a preset shipped with the package.
+        Look up the catalog weights of a preset shipped with the package.
 
         Parameters
         ----------
@@ -89,19 +90,17 @@ class PresetCatalog:
 
         Returns
         -------
-        CheckpointLicensing
-            Weights license, training datasets and origin, to assess with ``license_kit``.
+        ModelWeights
+            Pinned files, weights license, training datasets and origin, whose ``license`` ``license_kit`` assesses.
 
         Raises
         ------
         KeyError
-            If the backend has no preset of that name, or the catalog does not declare its checkpoint.
+            If the backend has no preset of that name.
+        model_downloader.UnknownModelError
+            If the catalog does not declare its weights.
         """
-        weights_path: str = cls.load(backend, name).weights_path
-        licensing: CheckpointLicensing | None = CheckpointCatalog.licensing_of(weights_path)
-        if licensing is None:
-            raise KeyError(f"the licensing of {weights_path} ({backend}/{name}) is not declared.")
-        return licensing
+        return DETECTION_WEIGHTS.get(cls.load(backend, name).weights)
 
     @classmethod
     def load_file(cls, path: Path) -> DetectorSettings:

@@ -1,7 +1,7 @@
 detector:
   backend: d_fine
-  weights_path: ustc-community/dfine-xlarge-obj365
-  revision: null
+  weights: dfine-xlarge-obj365
+  weights_license: null
   dataset_label_set: objects365
   batch_size: 8
   device: auto

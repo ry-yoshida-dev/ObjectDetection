@@ -1,7 +1,7 @@
 detector:
   backend: rt_detr
-  weights_path: PekingU/rtdetr_r101vd_coco_o365
-  revision: null
+  weights: rtdetr_r101vd_coco_o365
+  weights_license: null
   dataset_label_set: coco
   batch_size: 8
   device: auto

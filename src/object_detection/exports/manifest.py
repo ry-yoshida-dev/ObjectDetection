@@ -16,8 +16,9 @@ class DetectorExportManifest:
     ----------
     backend : DetectorBackend
         Family of the exported checkpoint.
-    source_weights_path : str
-        Checkpoint the graph was exported from, for reference.
+    source_weights : str
+        ``weights`` of the settings the graph was exported from: a catalog name, Hub repository or local directory,
+        whose licensing a loaded export is assessed against.
     runtime : RuntimeKind
         ``ONNX`` when the graph is a file of the directory, ``TRITON`` when it is served by Triton.
     detector : str
@@ -33,7 +34,7 @@ class DetectorExportManifest:
     TRITON_REPOSITORY_DIRECTORY: ClassVar[str] = ExportManifestFile.TRITON_REPOSITORY_DIRECTORY
 
     backend: DetectorBackend
-    source_weights_path: str
+    source_weights: str
     runtime: RuntimeKind
     detector: str
 
@@ -69,7 +70,7 @@ class DetectorExportManifest:
         document: ExportManifestFile = ExportManifestFile.read(directory, cls.MANIFEST_FILE, "detector")
         return cls(
             backend=document.enum("backend", DetectorBackend),
-            source_weights_path=document.string("source_weights_path"),
+            source_weights=document.string("source_weights"),
             runtime=document.enum("runtime", RuntimeKind),
             detector=document.string("detector"),
         )

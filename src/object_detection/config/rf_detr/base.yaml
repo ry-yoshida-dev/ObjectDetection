@@ -1,7 +1,7 @@
 detector:
   backend: rf_detr
-  weights_path: Roboflow/rf-detr-base
-  revision: null
+  weights: rf-detr-base
+  weights_license: null
   dataset_label_set: coco
   batch_size: 8
   device: auto

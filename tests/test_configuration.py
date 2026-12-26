@@ -5,6 +5,7 @@ from typing import cast
 
 import pytest
 import yaml
+from license_kit import License
 from transformers import CONFIG_MAPPING
 
 import object_detection
@@ -36,13 +37,14 @@ def test_every_preset_builds_valid_settings(path: Path) -> None:
     assert settings.runtime is RuntimeKind.PYTORCH
     assert settings.post_processing.class_names == ()
     assert settings.revision is None
+    assert settings.weights_license is None
     assert settings.onnx_runtime == OnnxRuntimeOptions()
     section: object = yaml.safe_load(path.read_text(encoding="utf-8"))["detector"]
     assert isinstance(section, dict)
     assert set(cast("dict[str, object]", section)) == {
         "backend",
-        "weights_path",
-        "revision",
+        "weights",
+        "weights_license",
         "dataset_label_set",
         "batch_size",
         "device",
@@ -83,7 +85,9 @@ def test_edited_preset_files_are_read(tmp_path: Path) -> None:
     document: str = (
         "detector:\n"
         + "  backend: detr\n"
-        + "  weights_path: my/detr\n"
+        + "  weights: my/detr\n"
+        + "  weights_license: Apache-2.0\n"
+        + "  revision: 0123abc\n"
         + "  post_processing:\n"
         + "    confidence_threshold: 0.3\n"
         + "    class_names: [person, car]\n"
@@ -91,6 +95,8 @@ def test_edited_preset_files_are_read(tmp_path: Path) -> None:
     )
     (tmp_path / "settings.yaml").write_text(document, encoding="utf-8")
     settings: DetectorSettings = PresetCatalog.load_file(tmp_path / "settings.yaml")
+    assert settings.weights_license is License.APACHE_2_0
+    assert settings.revision == "0123abc"
     assert settings.dataset_label_set is None
     assert settings.post_processing == PostProcessing(
         confidence_threshold=0.3, class_names=("person", "car"), nms_iou_threshold=0.6
@@ -99,7 +105,7 @@ def test_edited_preset_files_are_read(tmp_path: Path) -> None:
 
 def test_unknown_preset_keys_are_rejected() -> None:
     with pytest.raises(ValueError, match="threshold"):
-        PresetCatalog.parse("detector:\n  backend: detr\n  weights_path: a/b\n  threshold: 0.5\n", "inline")
+        PresetCatalog.parse("detector:\n  backend: detr\n  weights: a/b\n  threshold: 0.5\n", "inline")
 
 
 @pytest.mark.parametrize(
@@ -118,9 +124,9 @@ def test_post_processing_validation(create: Callable[[], PostProcessing], messag
 
 
 def test_settings_validation() -> None:
-    with pytest.raises(ValueError, match="weights_path"):
-        DetectorSettings(backend=DetectorBackend.DETR, weights_path=" ")
+    with pytest.raises(ValueError, match="weights"):
+        DetectorSettings(backend=DetectorBackend.DETR, weights=" ")
     with pytest.raises(ValueError, match="batch_size"):
-        DetectorSettings(backend=DetectorBackend.DETR, weights_path="a/b", batch_size=0)
+        DetectorSettings(backend=DetectorBackend.DETR, weights="a/b", batch_size=0)
     with pytest.raises(ValueError, match="revision"):
-        DetectorSettings(backend=DetectorBackend.DETR, weights_path="a/b", revision=" ")
+        DetectorSettings(backend=DetectorBackend.DETR, weights="a/b", revision=" ")
