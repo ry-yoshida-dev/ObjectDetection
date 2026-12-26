@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-19T11:09:10.929225Z"
+exclude-newer = "2026-12-19T11:44:12.412356Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -215,7 +215,7 @@ wheels = [
 [[package]]
 name = "array-type"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=9000dfb88da405c2bff976895afdfff6a76096b4#9000dfb88da405c2bff976895afdfff6a76096b4" }
+source = { git = "https://github.com/ry-yoshida-dev/ArrayType.git#9000dfb88da405c2bff976895afdfff6a76096b4" }
 dependencies = [
     { name = "numpy" },
 ]
@@ -433,8 +433,8 @@ wheels = [
 
 [[package]]
 name = "color"
-version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/Color.git#9daddc25c5289d0d2e044ffb7acc12f7e9551141" }
+version = "0.1.0"
+source = { git = "https://github.com/ry-yoshida-dev/Color.git?rev=106e2d303b134dba4ae257640583f817944513db#106e2d303b134dba4ae257640583f817944513db" }
 dependencies = [
     { name = "numpy" },
     { name = "typing-extensions" },
@@ -1015,8 +1015,8 @@ dependencies = [
 
 [[package]]
 name = "image-drawing"
-version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/ImageDrawing.git#601bdcac494a2edf0d9289d00a9dc056513bfb57" }
+version = "0.1.0"
+source = { git = "https://github.com/ry-yoshida-dev/ImageDrawing.git?rev=9aa7b7ce0c92f39e4df847a046237898e88e4bbe#9aa7b7ce0c92f39e4df847a046237898e88e4bbe" }
 dependencies = [
     { name = "array-type" },
     { name = "color" },
@@ -1875,6 +1875,7 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
+    { name = "color" },
     { name = "dataclass-initializer" },
     { name = "dictconfig-handler" },
     { name = "geometry" },
@@ -1916,13 +1917,14 @@ triton = [
 requires-dist = [
     { name = "array-type", git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=9000dfb88da405c2bff976895afdfff6a76096b4" },
     { name = "basedpyright", marker = "extra == 'dev'", specifier = ">=1.20" },
+    { name = "color", git = "https://github.com/ry-yoshida-dev/Color.git?rev=106e2d303b134dba4ae257640583f817944513db" },
     { name = "dataclass-initializer", git = "https://github.com/ry-yoshida-dev/DataclassInitializer.git" },
     { name = "dictconfig-handler", git = "https://github.com/ry-yoshida-dev/DictConfigHandler.git" },
     { name = "geometry", git = "https://github.com/ry-yoshida-dev/Geometry.git?rev=v0.2.1" },
     { name = "hugging-face-account", git = "https://github.com/ry-yoshida-dev/HuggingFaceAccount.git" },
     { name = "hydra-core", marker = "extra == 'dev'", specifier = ">=1.3" },
     { name = "image-container", git = "https://github.com/ry-yoshida-dev/ImageContainer.git" },
-    { name = "image-drawing", git = "https://github.com/ry-yoshida-dev/ImageDrawing.git" },
+    { name = "image-drawing", git = "https://github.com/ry-yoshida-dev/ImageDrawing.git?rev=9aa7b7ce0c92f39e4df847a046237898e88e4bbe" },
     { name = "inference-engine", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git" },
     { name = "inference-engine", extras = ["onnx"], marker = "extra == 'onnx'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git" },
     { name = "inference-engine", extras = ["triton"], marker = "extra == 'triton'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git" },
