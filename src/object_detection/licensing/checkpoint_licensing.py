@@ -1,9 +1,6 @@
 from dataclasses import dataclass
 
-from license_kit import LicenseCombination, LicenseDefinition, LicenseExpression
-
-from .checkpoint_origin import CheckpointOrigin
-from .training_dataset import TrainingDataset
+from license_kit import DatasetTerms, LicenseCombination, LicenseDefinition, LicenseExpression, WorkOrigin
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -18,9 +15,9 @@ class CheckpointLicensing:
         Hugging Face Hub repository of the checkpoint, e.g. ``"facebook/detr-resnet-50"``.
     weights_license : LicenseExpression
         License the weights are published under, as the repository's model card declares it.
-    training_datasets : tuple[TrainingDataset, ...]
+    training_datasets : tuple[DatasetTerms, ...]
         Datasets the weights were trained on, pre-training included, whose terms may bear on them.
-    origin : CheckpointOrigin
+    origin : WorkOrigin
         Authors, project and paper to credit.
 
     Raises
@@ -31,8 +28,8 @@ class CheckpointLicensing:
 
     repository_id: str
     weights_license: LicenseExpression
-    training_datasets: tuple[TrainingDataset, ...]
-    origin: CheckpointOrigin
+    training_datasets: tuple[DatasetTerms, ...]
+    origin: WorkOrigin
 
     def __post_init__(self) -> None:
         owner, separator, name = self.repository_id.partition("/")

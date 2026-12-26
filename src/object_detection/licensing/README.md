@@ -15,8 +15,8 @@ The licensing and origin of every checkpoint the presets name, as [License](http
 | Component | Description |
 | --------- | ----------- |
 | [checkpoint_licensing.py](./checkpoint_licensing.py) | `CheckpointLicensing`, a checkpoint's weights license, training datasets and origin. |
-| [checkpoint_origin.py](./checkpoint_origin.py) | `CheckpointOrigin`, authors, project and paper to credit. |
-| [training_dataset.py](./training_dataset.py) | `TrainingDataset`, COCO and Objects365 with their terms as they may bear on weights. |
+| [checkpoint_origin.py](./checkpoint_origin.py) | `CheckpointOrigin`, this package's name for `license_kit.WorkOrigin`: authors, project and paper to credit. |
+| [training_dataset.py](./training_dataset.py) | `TrainingDataset`, this package's name for `license_kit.DatasetTerms`: COCO and Objects365 with their terms as they may bear on weights. |
 | [undeclared_license.py](./undeclared_license.py) | `UNDECLARED_LICENSE`, every use unspecified, for checkpoints nobody declared. |
 | [checkpoint_catalog.py](./checkpoint_catalog.py) | `CheckpointCatalog`, lookup of the declared checkpoints by Hub repository. |
 | [tables/](./tables/README.md) | The declared checkpoints of each family, with their sources. |
@@ -27,6 +27,6 @@ The licensing and origin of every checkpoint the presets name, as [License](http
 from object_detection import CheckpointCatalog
 
 licensing = CheckpointCatalog.licensing_of("facebook/detr-resnet-50")
-print(licensing.origin.authors, licensing.hub_url, [dataset.value for dataset in licensing.training_datasets])
+print(licensing.origin.authors, licensing.hub_url, [dataset.name for dataset in licensing.training_datasets])
 assessment = UseAssessment.of(licensing.license, intended_use)
 ```

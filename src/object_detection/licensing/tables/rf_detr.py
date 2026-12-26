@@ -6,13 +6,11 @@ sizes, not listed here, use PML 1.0).
 Every repository's model card declares ``license: apache-2.0`` (Hugging Face Hub metadata, checked 2026-12).
 """
 
-from license_kit import License
+from license_kit import DatasetTerms, License, WorkOrigin
 
 from ..checkpoint_licensing import CheckpointLicensing
-from ..checkpoint_origin import CheckpointOrigin
-from ..training_dataset import TrainingDataset
 
-RF_DETR_ORIGIN: CheckpointOrigin = CheckpointOrigin(
+RF_DETR_ORIGIN: WorkOrigin = WorkOrigin(
     authors="Isaac Robinson et al., Roboflow",
     project_url="https://github.com/roboflow/rf-detr",
     paper_url="https://arxiv.org/abs/2511.09554",
@@ -22,37 +20,37 @@ RF_DETR_CHECKPOINTS: tuple[CheckpointLicensing, ...] = (
     CheckpointLicensing(
         repository_id="Roboflow/rf-detr-nano",
         weights_license=License.APACHE_2_0.definition,
-        training_datasets=(TrainingDataset.OBJECTS365, TrainingDataset.COCO),
+        training_datasets=(DatasetTerms.OBJECTS365, DatasetTerms.COCO),
         origin=RF_DETR_ORIGIN,
     ),
     CheckpointLicensing(
         repository_id="Roboflow/rf-detr-small",
         weights_license=License.APACHE_2_0.definition,
-        training_datasets=(TrainingDataset.OBJECTS365, TrainingDataset.COCO),
+        training_datasets=(DatasetTerms.OBJECTS365, DatasetTerms.COCO),
         origin=RF_DETR_ORIGIN,
     ),
     CheckpointLicensing(
         repository_id="Roboflow/rf-detr-base",
         weights_license=License.APACHE_2_0.definition,
-        training_datasets=(TrainingDataset.OBJECTS365, TrainingDataset.COCO),
+        training_datasets=(DatasetTerms.OBJECTS365, DatasetTerms.COCO),
         origin=RF_DETR_ORIGIN,
     ),
     CheckpointLicensing(
         repository_id="Roboflow/rf-detr-base-2",
         weights_license=License.APACHE_2_0.definition,
-        training_datasets=(TrainingDataset.OBJECTS365, TrainingDataset.COCO),
+        training_datasets=(DatasetTerms.OBJECTS365, DatasetTerms.COCO),
         origin=RF_DETR_ORIGIN,
     ),
     CheckpointLicensing(
         repository_id="Roboflow/rf-detr-medium",
         weights_license=License.APACHE_2_0.definition,
-        training_datasets=(TrainingDataset.OBJECTS365, TrainingDataset.COCO),
+        training_datasets=(DatasetTerms.OBJECTS365, DatasetTerms.COCO),
         origin=RF_DETR_ORIGIN,
     ),
     CheckpointLicensing(
         repository_id="Roboflow/rf-detr-large",
         weights_license=License.APACHE_2_0.definition,
-        training_datasets=(TrainingDataset.OBJECTS365, TrainingDataset.COCO),
+        training_datasets=(DatasetTerms.OBJECTS365, DatasetTerms.COCO),
         origin=RF_DETR_ORIGIN,
     ),
 )
