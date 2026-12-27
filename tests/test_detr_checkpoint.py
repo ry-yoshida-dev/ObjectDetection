@@ -14,7 +14,7 @@ from object_detection import (
     DETECTION_WEIGHTS,
     DETECTOR_PRESETS,
     CustomClasses,
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectorBackend,
     DetectorExporter,
     DetectorSettings,
@@ -89,10 +89,10 @@ def test_catalog_weights_load_from_their_verified_snapshot_folder(
         backend=DetectorBackend.DETR,
         parameters={"family": DetrFamily.DETR.value},
         weights=weights,
-        dataset_label_set=DatasetLabelSet.COCO80,
+        dataset_class_set=DatasetClassSet.COCO80,
         device=Device.CPU,
     )
-    assert settings.build().label_set is DatasetLabelSet.COCO80.class_type
+    assert settings.build().class_set is DatasetClassSet.COCO80.class_type
     assert requests == [(DETECTION_WEIGHTS, weights)]
 
 
@@ -123,7 +123,7 @@ def test_local_directories_neither_touch_the_hub_nor_the_catalog_nor_resolve_a_t
         weights=str(checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders")),
         device=Device.CPU,
     )
-    assert isinstance(settings.build().label_set, CustomClasses)
+    assert isinstance(settings.build().class_set, CustomClasses)
 
 
 @pytest.mark.parametrize("family", DetrFamily)

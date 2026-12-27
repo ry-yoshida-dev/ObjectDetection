@@ -12,7 +12,7 @@ from object_detection_format import Coco80Class
 from transformers import DetrImageProcessor, RTDetrImageProcessor
 
 from object_detection import (
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectionBatch,
     PostProcessing,
 )
@@ -26,11 +26,11 @@ QUERY_COUNT: int = 30
 
 
 def contiguous_columns() -> DetrLabelColumns:
-    return DetrLabelColumns.for_dataset(load_id2label("contiguous_coco_darknet_names"), DatasetLabelSet.COCO80)
+    return DetrLabelColumns.for_dataset(load_id2label("contiguous_coco_darknet_names"), DatasetClassSet.COCO80)
 
 
 def category_id_columns() -> DetrLabelColumns:
-    return DetrLabelColumns.for_dataset(load_id2label("category_id_coco_placeholders"), DatasetLabelSet.COCO80)
+    return DetrLabelColumns.for_dataset(load_id2label("category_id_coco_placeholders"), DatasetClassSet.COCO80)
 
 
 def random_outputs(logit_count: int, seed: int = 0) -> tuple[torch.Tensor, torch.Tensor]:

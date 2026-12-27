@@ -14,7 +14,7 @@ from .class_scoring import DetrClassScoring
 
 class DetrQueryDecoder:
     """
-    Turns the logits and boxes a DETR-style model gives per query into detections in the classes of a label set, for
+    Turns the logits and boxes a DETR-style model gives per query into detections in the classes of a class set, for
     ``DetrDetector``.
 
     Only the columns of the requested classes are ranked, so placeholder columns (``"N/A"``, ``"None"``) never yield
@@ -74,7 +74,7 @@ class DetrQueryDecoder:
         post_processing : PostProcessing
             Number of detections and threshold.
         class_indices : Int64Array | None
-            Label set indices of the classes to detect; None for every class.
+            Class set indices of the classes to detect; None for every class.
 
         Returns
         -------
@@ -108,7 +108,7 @@ class DetrQueryDecoder:
             boxes=boxes,
             confidences=top_confidences,
             class_indices=candidate_classes[positions],
-            label_set=self._label_columns.label_set,
+            class_set=self._label_columns.class_set,
             image_sizes=tuple(image_sizes),
             is_valid=(top_confidences >= post_processing.confidence_threshold) & boxes.is_valid(),
         )

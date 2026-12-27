@@ -28,7 +28,7 @@ class DetectionConfig:
     Attributes
     ----------
     detector : DetectorSettings
-        Backend, weights, label set, post-processing, batching and runtime: the ``detector`` section of a preset.
+        Backend, weights, class set, post-processing, batching and runtime: the ``detector`` section of a preset.
     model_downloader : ModelDownloader
         Downloader of the weights: its ``hub_settings`` (token source, endpoint, cache directory and offline mode,
         never a token) and the use policy checked against the licensing of the weights before anything is downloaded.

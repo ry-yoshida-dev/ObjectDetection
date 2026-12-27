@@ -47,7 +47,7 @@ def make_candidates(device: str) -> DetectionTensors:
         boxes=Boxes2D(torch.cat([corners, corners + extents], dim=-1), Box2DFormat.XYXY),
         confidences=torch.rand(shape, generator=generator),
         class_indices=torch.randint(0, 3, shape, generator=generator),
-        label_set=Coco80Class,
+        class_set=Coco80Class,
         image_sizes=SIZES,
         is_valid=is_valid,
     ).to(device)

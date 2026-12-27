@@ -12,8 +12,8 @@ from model_loader.transformers import TransformersLoader
 from PIL import Image
 from transformers.image_processing_utils import BaseImageProcessor
 
+from ...classes import ClassSet
 from ...detector import ObjectDetector
-from ...labels import LabelSet
 from ...post_processing import PostProcessing
 from ...result.tensors import DetectionTensors
 from ...settings import DetectorSettings
@@ -70,7 +70,7 @@ class DetrDetector(ObjectDetector):
         ValueError
             If the model has other inputs or outputs.
         KeyError
-            If ``settings.post_processing`` names a class the label set lacks.
+            If ``settings.post_processing`` names a class the class set lacks.
         """
         super().__init__(settings, use_assessment=use_assessment)
         if model.input_names != DetrModule.INPUT_NAMES or model.output_names != DetrModule.OUTPUT_NAMES:
@@ -100,7 +100,7 @@ class DetrDetector(ObjectDetector):
         Parameters
         ----------
         settings : DetectorSettings
-            Weights, runtime, label set, post-processing and batching.
+            Weights, runtime, class set, post-processing and batching.
         parameters : DetrParameters
             Family and revision of the weights.
         model_downloader : ModelDownloader
@@ -117,7 +117,7 @@ class DetrDetector(ObjectDetector):
             If the licensing does not permit the intended use.
         ValueError
             If the checkpoint or export is of another family, the export was made for another runtime, the labels do
-            not match ``dataset_label_set``, or ``weights_license`` is given for an export of a catalog checkpoint.
+            not match ``dataset_class_set``, or ``weights_license`` is given for an export of a catalog checkpoint.
         OSError
             If the checkpoint cannot be found or has no safetensors weights.
         """
@@ -144,7 +144,7 @@ class DetrDetector(ObjectDetector):
         checkpoint: DetrCheckpointConfig = DetrCheckpointConfig.read(loader)
         checkpoint.validate(parameters.family)
         scoring: DetrClassScoring = checkpoint.class_scoring()
-        label_columns: DetrLabelColumns = checkpoint.label_columns(settings.dataset_label_set)
+        label_columns: DetrLabelColumns = checkpoint.label_columns(settings.dataset_class_set)
         processor: BaseImageProcessor = loader.load_image_processor()
         model: ModelRuntime
         if manifest is None:
@@ -160,16 +160,16 @@ class DetrDetector(ObjectDetector):
 
     @property
     @override
-    def label_set(self) -> LabelSet:
+    def class_set(self) -> ClassSet:
         """
-        Label set the classes of every detection belong to.
+        Class set the classes of every detection belong to.
 
         Returns
         -------
-        LabelSet
-            The label set of ``label_columns``.
+        ClassSet
+            The class set of ``label_columns``.
         """
-        return self._label_columns.label_set
+        return self._label_columns.class_set
 
     @property
     def label_columns(self) -> DetrLabelColumns:

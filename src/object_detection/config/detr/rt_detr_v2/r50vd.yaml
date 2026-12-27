@@ -5,7 +5,7 @@ detector:
     revision: null
   weights: rtdetr_v2_r50vd
   weights_license: null
-  dataset_label_set: coco80
+  dataset_class_set: coco80
   batch_size: 8
   device: auto
   precision: float32

@@ -3,9 +3,9 @@ from enum import StrEnum
 from object_detection_format import Coco80Class, DatasetClass, Objects365Class, PersonClass
 
 
-class DatasetLabelSet(StrEnum):
+class DatasetClassSet(StrEnum):
     """
-    Classes of public detection datasets a detector can report, chosen by ``dataset_label_set`` of the settings.
+    Classes of public detection datasets a detector can report, chosen by ``dataset_class_set`` of the settings.
 
     Attributes
     ----------
@@ -24,7 +24,7 @@ class DatasetLabelSet(StrEnum):
     @property
     def class_type(self) -> type[DatasetClass]:
         """
-        Enum of the classes, which the detections carry as their label set.
+        Enum of the classes, which the detections carry as their class set.
 
         Returns
         -------
@@ -32,9 +32,9 @@ class DatasetLabelSet(StrEnum):
             Enum numbered from 0 without gaps, whose values are the class indices of detections.
         """
         match self:
-            case DatasetLabelSet.COCO80:
+            case DatasetClassSet.COCO80:
                 return Coco80Class
-            case DatasetLabelSet.OBJECTS365:
+            case DatasetClassSet.OBJECTS365:
                 return Objects365Class
-            case DatasetLabelSet.PERSON:
+            case DatasetClassSet.PERSON:
                 return PersonClass

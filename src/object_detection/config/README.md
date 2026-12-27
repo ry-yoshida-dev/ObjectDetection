@@ -8,7 +8,7 @@ Weights are those of `DETECTION_WEIGHTS`, under Apache-2.0 except the AGPL-3.0 o
 
 ## Components
 
-| Component | Weights | `dataset_label_set` |
+| Component | Weights | `dataset_class_set` |
 | --------- | ------- | ------- |
 | [detr/d_fine/](./detr/d_fine) | `dfine-{nano,small,medium,large,xlarge}-coco`, `dfine-{small,medium,xlarge}-obj2coco`, `dfine-large-obj2coco-e25`, `dfine-{small,medium,large,xlarge}-obj365` | `coco80`; `objects365` for `*_obj365` |
 | [detr/rf_detr/](./detr/rf_detr) | `rf-detr-{nano,small,base,base-2,medium,large}` | `coco80` |
@@ -34,7 +34,7 @@ detector:
     revision: null
   weights: dfine-nano-coco
   weights_license: null
-  dataset_label_set: coco80
+  dataset_class_set: coco80
   batch_size: 8
   device: auto
   precision: float32

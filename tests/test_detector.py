@@ -17,7 +17,7 @@ from transformers import PreTrainedModel
 from object_detection import (
     CustomClass,
     CustomClasses,
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectionBatch,
     DetectionResult,
     DetectorBackend,
@@ -47,7 +47,7 @@ def coco_settings(directory: Path, family: DetrFamily) -> DetectorSettings:
         backend=DetectorBackend.DETR,
         parameters={"family": family.value},
         weights=str(directory),
-        dataset_label_set=DatasetLabelSet.COCO80,
+        dataset_class_set=DatasetClassSet.COCO80,
         device=Device.CPU,
         batch_size=2,
         post_processing=EVERY_CLASS,
@@ -66,7 +66,7 @@ def assert_same_detections(results: Sequence[DetectionResult], expected: Sequenc
 def test_every_family_detects_coco_classes(checkpoint_factory: CheckpointFactory, family: DetrFamily) -> None:
     detector: ObjectDetector = coco_settings(checkpoint_factory(family, coco_labels_of(family)), family).build()
     assert isinstance(detector, DetrDetector)
-    assert detector.label_set == Coco80Class
+    assert detector.class_set == Coco80Class
     results: DetectionBatch = detector.detect_images(images())
     assert [result.image_size.width for result in results] == [80, 40, 80]
     for result in results:
@@ -162,8 +162,8 @@ def test_checkpoints_of_one_dataset_report_comparable_classes(checkpoint_factory
         .detect(images()[0])
     )
     for result in (contiguous, by_category_id):
-        assert result.label_set == Coco80Class
-        np.testing.assert_array_equal(result.category_ids, result.label_set.category_ids()[result.class_indices])
+        assert result.class_set == Coco80Class
+        np.testing.assert_array_equal(result.category_ids, result.class_set.category_ids()[result.class_indices])
 
 
 def test_objects365_checkpoints_map_both_numberings(checkpoint_factory: CheckpointFactory) -> None:
@@ -172,12 +172,12 @@ def test_objects365_checkpoints_map_both_numberings(checkpoint_factory: Checkpoi
         (DetrFamily.LW_DETR, "contiguous_objects365_trailing_na", 365),
     ):
         settings: DetectorSettings = dataclasses.replace(
-            coco_settings(checkpoint_factory(family, labels), family), dataset_label_set=DatasetLabelSet.OBJECTS365
+            coco_settings(checkpoint_factory(family, labels), family), dataset_class_set=DatasetClassSet.OBJECTS365
         )
         detector: ObjectDetector = settings.build()
         assert isinstance(detector, DetrDetector)
         assert np.flatnonzero(detector.label_columns.column_indices < 0).tolist() == [placeholder_column]
-        assert detector.detect(images()[0]).label_set == Objects365Class
+        assert detector.detect(images()[0]).class_set == Objects365Class
 
 
 def test_custom_checkpoints_use_their_own_labels(checkpoint_factory: CheckpointFactory, tmp_path: Path) -> None:
@@ -192,10 +192,10 @@ def test_custom_checkpoints_use_their_own_labels(checkpoint_factory: CheckpointF
         post_processing=EVERY_CLASS,
     )
     result: DetectionResult = settings.build().detect(images()[0])
-    assert result.label_set == CustomClasses((CustomClass(0, "helmet"), CustomClass(1, "vest")))
+    assert result.class_set == CustomClasses((CustomClass(0, "helmet"), CustomClass(1, "vest")))
     assert set(result.class_names) <= {"helmet", "vest"}
     with pytest.raises(ValueError, match="match the classes of coco80 neither"):
-        dataclasses.replace(settings, dataset_label_set=DatasetLabelSet.COCO80).build()
+        dataclasses.replace(settings, dataset_class_set=DatasetClassSet.COCO80).build()
 
 
 def test_checkpoint_of_another_family_is_rejected(checkpoint_factory: CheckpointFactory) -> None:

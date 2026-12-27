@@ -31,7 +31,7 @@ def test_package_import_loads_no_model_library() -> None:
     script: str = (
         "import sys\n"
         + "import object_detection\n"
-        + "object_detection.DatasetLabelSet.COCO80.class_type.labels()\n"
+        + "object_detection.DatasetClassSet.COCO80.class_type.labels()\n"
         + f"print(','.join(name for name in {HEAVY_MODULES!r} if name in sys.modules))\n"
     )
     assert run(script) == ""

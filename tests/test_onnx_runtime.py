@@ -7,7 +7,7 @@ from image_size import ImageSize
 from object_detection_format import Coco80Class
 from PIL import Image
 
-from object_detection import CustomClasses, DatasetLabelSet, DetectorBackend, DetectorSettings, RuntimeKind
+from object_detection import CustomClasses, DatasetClassSet, DetectorBackend, DetectorSettings, RuntimeKind
 from object_detection.runtimes.onnx import OnnxParameters
 from object_detection.runtimes.onnx.letterbox import Letterbox
 
@@ -19,14 +19,14 @@ def settings(
     parameters: Mapping[str, object | None],
     *,
     runtime: RuntimeKind = RuntimeKind.ONNX,
-    dataset_label_set: DatasetLabelSet | None = DatasetLabelSet.COCO80,
+    dataset_class_set: DatasetClassSet | None = DatasetClassSet.COCO80,
 ) -> DetectorSettings:
     return DetectorSettings(
         backend=backend,
         parameters={**SIZE, **parameters},
         weights="model.onnx",
         runtime=runtime,
-        dataset_label_set=dataset_label_set,
+        dataset_class_set=dataset_class_set,
     )
 
 
@@ -36,26 +36,26 @@ def test_settings_must_suit_a_model(backend: DetectorBackend) -> None:
         settings(backend, {}, runtime=RuntimeKind.PYTORCH)
     with pytest.raises(ValueError, match="triton_model_name"):
         settings(backend, {}, runtime=RuntimeKind.TRITON)
-    with pytest.raises(ValueError, match="either dataset_label_set or class_names"):
-        settings(backend, {}, dataset_label_set=None)
-    with pytest.raises(ValueError, match="either dataset_label_set or class_names"):
+    with pytest.raises(ValueError, match="either dataset_class_set or class_names"):
+        settings(backend, {}, dataset_class_set=None)
+    with pytest.raises(ValueError, match="either dataset_class_set or class_names"):
         settings(backend, {"class_names": ["helmet"]})
     with pytest.raises(ValueError, match="input size must be positive"):
         settings(backend, {"input_width": 0})
     with pytest.raises(ValueError, match="unique"):
-        settings(backend, {"class_names": ["helmet", "Helmet"]}, dataset_label_set=None)
+        settings(backend, {"class_names": ["helmet", "Helmet"]}, dataset_class_set=None)
     settings(backend, {"triton_model_name": "detector"}, runtime=RuntimeKind.TRITON)
 
 
 def test_classes_come_from_the_dataset_or_the_parameters() -> None:
     of_dataset: DetectorSettings = settings(DetectorBackend.YOLOX, {})
-    own: DetectorSettings = settings(DetectorBackend.YOLOX, {"class_names": ["helmet", "vest"]}, dataset_label_set=None)
+    own: DetectorSettings = settings(DetectorBackend.YOLOX, {"class_names": ["helmet", "vest"]}, dataset_class_set=None)
     for checked in (of_dataset, own):
         assert isinstance(checked.backend_parameters, OnnxParameters)
     assert isinstance(of_dataset.backend_parameters, OnnxParameters)
-    assert of_dataset.backend_parameters.label_set(of_dataset) == Coco80Class
+    assert of_dataset.backend_parameters.class_set(of_dataset) == Coco80Class
     assert isinstance(own.backend_parameters, OnnxParameters)
-    classes: object = own.backend_parameters.label_set(own)
+    classes: object = own.backend_parameters.class_set(own)
     assert isinstance(classes, CustomClasses)
     assert classes.labels() == ("helmet", "vest")
     assert classes.category_ids().tolist() == [0, 1]

@@ -8,7 +8,7 @@ class ColorMode(Enum):
     Attributes
     ----------
     BY_CLASS : str
-        The class index, so a class keeps its color across images and checkpoints of one label set.
+        The class index, so a class keeps its color across images and checkpoints of one class set.
     BY_INSTANCE : str
         The detection's position in the result.
     SINGLE : str

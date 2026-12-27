@@ -7,7 +7,7 @@ from license_kit import License
 from model_downloader import ModelDownloader
 
 from .backends import DetectorBackend, DetectorParameters
-from .labels import DatasetLabelSet
+from .classes import DatasetClassSet
 from .post_processing import PostProcessing
 from .weights import DETECTION_WEIGHTS
 
@@ -38,7 +38,7 @@ class DetectorSettings(RuntimeSettings):
         License of weights the catalog does not declare, written by its SPDX identifier, e.g. ``Apache-2.0``; None
         checks them as undeclared. Catalog weights declare their own, so it must be None for them; for an export, it
         applies to the weights the export was made from.
-    dataset_label_set : DatasetLabelSet | None
+    dataset_class_set : DatasetClassSet | None
         Classes of a public dataset the model was trained on, in which detections are reported; None is for models
         trained on other classes, whose names come from the weights or, where these hold none, from ``parameters``.
     post_processing : PostProcessing
@@ -62,7 +62,7 @@ class DetectorSettings(RuntimeSettings):
     parameters: dict[str, object | None] = field(default_factory=dict, compare=False)
     weights: str
     weights_license: License | None = None
-    dataset_label_set: DatasetLabelSet | None = None
+    dataset_class_set: DatasetClassSet | None = None
     post_processing: PostProcessing = field(default_factory=PostProcessing)
     batch_size: int = 8
     backend_parameters: DetectorParameters = field(init=False)
@@ -123,7 +123,7 @@ class DetectorSettings(RuntimeSettings):
             If ``post_processing`` names an unknown class.
         ValueError
             If the weights belong to another model than the parameters say, their classes do not match
-            ``dataset_label_set``, or an export was made for another runtime.
+            ``dataset_class_set``, or an export was made for another runtime.
         OSError
             If the weights cannot be found.
         """

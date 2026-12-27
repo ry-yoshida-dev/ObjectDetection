@@ -20,7 +20,7 @@ def make_result(box_format: Box2DFormat = Box2DFormat.XYXY) -> DetectionResult:
         boxes=Boxes2D(boxes, Box2DFormat.XYXY).with_format(box_format),
         confidences=np.array([0.9, 0.8, 0.95]),
         class_indices=np.array([0, 2, 3], dtype=np.int64),
-        label_set=Coco80Class,
+        class_set=Coco80Class,
         image_size=IMAGE_SIZE,
     )
 

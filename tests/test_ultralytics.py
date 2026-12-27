@@ -20,7 +20,7 @@ from object_detection import (
     DETECTION_WEIGHTS,
     DETECTOR_PRESETS,
     CustomClasses,
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectionBatch,
     DetectorBackend,
     DetectorSettings,
@@ -104,7 +104,7 @@ def settings(weights: Path) -> DetectorSettings:
         backend=DetectorBackend.ULTRALYTICS,
         parameters={"input_width": 640, "input_height": 384, "nms_iou_threshold": 0.6},
         weights=str(weights),
-        dataset_label_set=DatasetLabelSet.COCO80,
+        dataset_class_set=DatasetClassSet.COCO80,
         runtime=RuntimeKind.ONNX,
         device=Device.CPU,
         batch_size=2,
@@ -127,7 +127,7 @@ def test_detections_and_arguments(monkeypatch: pytest.MonkeyPatch, weights: Path
     np.testing.assert_allclose(batch.confidences, [0.75, 0.5, 0.25])
     np.testing.assert_allclose(batch.xyxy, [[0, 0, 9, 9], [1, 2, 30, 40], [5, 5, 6, 7]])
     assert batch.class_names == ("person", "car", "person")
-    assert batch.label_set == Coco80Class
+    assert batch.class_set == Coco80Class
     assert len(StubYolo.calls) == 2
     assert StubYolo.calls[0] == {
         "conf": 0.3,
@@ -160,17 +160,17 @@ def test_the_library_gets_the_same_pixels_from_tensors(monkeypatch: pytest.Monke
 @pytest.mark.usefixtures("events")
 def test_classes_of_the_model_are_checked_or_taken(monkeypatch: pytest.MonkeyPatch, weights: Path) -> None:
     of_dataset: DetectorSettings = settings(weights)
-    own: DetectorSettings = dataclasses.replace(of_dataset, dataset_label_set=None, post_processing=PostProcessing())
+    own: DetectorSettings = dataclasses.replace(of_dataset, dataset_class_set=None, post_processing=PostProcessing())
     darknet_names: dict[int, str] = {**StubYolo.names, 3: "motorbike"}
     monkeypatch.setattr(StubYolo, "names", darknet_names)
-    assert of_dataset.build().label_set == Coco80Class
+    assert of_dataset.build().class_set == Coco80Class
     monkeypatch.setattr(StubYolo, "names", {**darknet_names, 0: "bicycle", 1: "person"})
     with pytest.raises(ValueError, match="0: bicycle"):
         of_dataset.build()
     monkeypatch.setattr(StubYolo, "names", {0: "helmet", 1: "vest"})
     with pytest.raises(ValueError, match="the 2 classes of the model are not the 80"):
         of_dataset.build()
-    classes: object = own.build().label_set
+    classes: object = own.build().class_set
     assert isinstance(classes, CustomClasses)
     assert classes.labels() == ("helmet", "vest")
 

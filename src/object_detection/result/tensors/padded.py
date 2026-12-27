@@ -86,7 +86,7 @@ class DetectionTensors(TensorDetections):
             boxes=Boxes2D(padded(detections.boxes.value), detections.box_format),
             confidences=padded(detections.confidences),
             class_indices=padded(detections.class_indices),
-            label_set=detections.label_set,
+            class_set=detections.class_set,
             image_sizes=detections.image_sizes,
             is_valid=padded(torch.ones_like(detections.class_indices, dtype=torch.bool)),
         )
@@ -99,7 +99,7 @@ class DetectionTensors(TensorDetections):
         Parameters
         ----------
         parts : Sequence[DetectionTensors]
-            Batches with the same number of rows per image, label set and device; boxes in another format than the
+            Batches with the same number of rows per image, class set and device; boxes in another format than the
             first part's are converted to it.
 
         Returns
@@ -120,15 +120,15 @@ class DetectionTensors(TensorDetections):
         for part in parts[1:]:
             if (
                 part.is_valid.shape[1] != first.is_valid.shape[1]
-                or part.label_set != first.label_set
+                or part.class_set != first.class_set
                 or part.device != first.device
             ):
-                raise ValueError("parts must share their rows per image, label set and device.")
+                raise ValueError("parts must share their rows per image, class set and device.")
         return cls(
             boxes=Boxes2D.concatenate([part.boxes for part in parts]),
             confidences=torch.cat([part.confidences for part in parts]),
             class_indices=torch.cat([part.class_indices for part in parts]),
-            label_set=first.label_set,
+            class_set=first.class_set,
             image_sizes=tuple(size for part in parts for size in part.image_sizes),
             is_valid=torch.cat([part.is_valid for part in parts]),
         )
@@ -227,7 +227,7 @@ class DetectionTensors(TensorDetections):
             boxes=Boxes2D(self.boxes.value.flatten(0, 1)[rows], self.box_format),
             confidences=self.confidences.flatten()[rows],
             class_indices=self.class_indices.flatten()[rows],
-            label_set=self.label_set,
+            class_set=self.class_set,
             image_sizes=self.image_sizes,
             row_groups=TensorRowGroups.from_group_indices(rows // self.is_valid.shape[1], len(self)),
         )
@@ -249,7 +249,7 @@ class DetectionTensors(TensorDetections):
             boxes=Boxes2D(boxes.double().numpy()[is_kept], self.box_format),
             confidences=confidences.double().numpy()[is_kept],
             class_indices=class_indices.numpy()[is_kept],
-            label_set=self.label_set,
+            class_set=self.class_set,
             row_groups=RowGroups.from_counts(is_kept.sum(axis=1)),
             image_sizes=self.image_sizes,
         )

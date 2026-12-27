@@ -18,7 +18,7 @@ A detector interface that does not depend on the model: settings choose a backen
 | [export/](./export/README.md) | `DetectorExporter`, which exports a checkpoint to ONNX for ONNX Runtime or a Triton server. |
 | [runtimes/](./runtimes/README.md) | What several backends share to run a published model file, by runtime. |
 | [config/](./config/README.md) | The YAML presets, by backend. |
-| [labels/](./labels/README.md) | The classes detectors report: those of public datasets, and custom ones. |
+| [classes/](./classes/README.md) | The classes detectors report: those of public datasets, and custom ones. |
 | [result/](./result/README.md) | Detections, as NumPy arrays or as torch tensors on the device. |
 | [visualization/](./visualization/README.md) | Drawing of detections on images. |
 | [cli/](./cli/README.md) | The `object-detect` command. |

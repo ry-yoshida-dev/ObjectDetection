@@ -13,8 +13,8 @@ from license_kit import UseAssessment
 from model_downloader import DownloadedModel, ModelDownloader
 from PIL import Image
 
+from ...classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
 from ...detector import ObjectDetector
-from ...labels import CustomClass, CustomClasses, DatasetLabelSet, LabelSet
 from ...post_processing import PostProcessing
 from ...result.tensors import DetectionTensors, PackedDetectionTensors
 from ...settings import DetectorSettings
@@ -59,16 +59,16 @@ class UltralyticsDetector(ObjectDetector):
         Raises
         ------
         ValueError
-            If the model does not detect boxes, or its classes are not those of ``settings.dataset_label_set``.
+            If the model does not detect boxes, or its classes are not those of ``settings.dataset_class_set``.
         KeyError
-            If ``settings.post_processing`` names a class the label set lacks.
+            If ``settings.post_processing`` names a class the class set lacks.
         """
         super().__init__(settings, use_assessment=use_assessment)
         if model.task != "detect":
             raise ValueError(f"{settings.weights} is a model for the task {model.task}, not for detection.")
         self._parameters: UltralyticsParameters = parameters
         self._model: YOLO = model
-        self._label_set: LabelSet = self._classes(model.names, settings.dataset_label_set)
+        self._class_set: ClassSet = self._classes(model.names, settings.dataset_class_set)
         self._device: torch.device = TorchRuntime(settings.device, settings.precision).device
         self.class_indices_of(settings.post_processing)
 
@@ -84,7 +84,7 @@ class UltralyticsDetector(ObjectDetector):
         Parameters
         ----------
         settings : DetectorSettings
-            Weights, runtime, label set, post-processing and batching.
+            Weights, runtime, class set, post-processing and batching.
         parameters : UltralyticsParameters
             Parameters of the settings.
         model_downloader : ModelDownloader
@@ -112,31 +112,31 @@ class UltralyticsDetector(ObjectDetector):
 
     @property
     @override
-    def label_set(self) -> LabelSet:
+    def class_set(self) -> ClassSet:
         """
-        Label set the classes of every detection belong to.
+        Class set the classes of every detection belong to.
 
         Returns
         -------
-        LabelSet
-            The classes of ``dataset_label_set``, else those the file names.
+        ClassSet
+            The classes of ``dataset_class_set``, else those the file names.
         """
-        return self._label_set
+        return self._class_set
 
     @staticmethod
-    def _classes(names: Mapping[int, str], dataset: DatasetLabelSet | None) -> LabelSet:
+    def _classes(names: Mapping[int, str], dataset: DatasetClassSet | None) -> ClassSet:
         if dataset is None:
             return CustomClasses(
                 tuple(CustomClass(category_id=index, label=names[index]) for index in range(len(names)))
             )
-        label_set: LabelSet = dataset.class_type
-        mismatches: list[str] = [f"{index}: {name}" for index, name in names.items() if label_set.find(name) != index]
-        if mismatches or len(names) != len(label_set):
+        class_set: ClassSet = dataset.class_type
+        mismatches: list[str] = [f"{index}: {name}" for index, name in names.items() if class_set.find(name) != index]
+        if mismatches or len(names) != len(class_set):
             raise ValueError(
-                f"the {len(names)} classes of the model are not the {len(label_set)} of {dataset}; mismatches: "
-                + f"{mismatches[:5]}. Leave dataset_label_set unset for a model trained on its own classes."
+                f"the {len(names)} classes of the model are not the {len(class_set)} of {dataset}; mismatches: "
+                + f"{mismatches[:5]}. Leave dataset_class_set unset for a model trained on its own classes."
             )
-        return label_set
+        return class_set
 
     @override
     def _detect_mini_batch(
@@ -167,7 +167,7 @@ class UltralyticsDetector(ObjectDetector):
             boxes=Boxes2D(torch.cat([boxes.xyxy for boxes in found]).float(), Box2DFormat.XYXY),
             confidences=confidences,
             class_indices=torch.cat([boxes.cls for boxes in found]).long(),
-            label_set=self._label_set,
+            class_set=self._class_set,
             image_sizes=tuple(image_sizes),
             row_groups=TensorRowGroups.from_counts(
                 HostUpload.tensor(counts, torch.int64, confidences.device), sum(counts)

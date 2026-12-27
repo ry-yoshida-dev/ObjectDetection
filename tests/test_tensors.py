@@ -31,7 +31,7 @@ def make_tensors() -> DetectionTensors:
         class_indices=torch.tensor([[0, 2, 1], [3, 0, 0]]),
         is_valid=torch.tensor([[True, True, False], [True, False, False]]),
         image_sizes=SIZES,
-        label_set=Coco80Class,
+        class_set=Coco80Class,
     )
 
 
@@ -121,7 +121,7 @@ def test_images_are_selected_and_joined() -> None:
     with pytest.raises(ValueError, match="at least one"):
         DetectionTensors.concatenate([])
     with pytest.raises(ValueError, match="share"):
-        DetectionTensors.concatenate([tensors, dataclasses.replace(tensors, label_set=Objects365Class)])
+        DetectionTensors.concatenate([tensors, dataclasses.replace(tensors, class_set=Objects365Class)])
     xywh: DetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.XYWH))
     converted: DetectionTensors = DetectionTensors.concatenate([tensors, xywh])
     assert converted.box_format is Box2DFormat.XYXY

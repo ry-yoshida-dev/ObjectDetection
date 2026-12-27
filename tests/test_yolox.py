@@ -15,7 +15,7 @@ from PIL import Image
 from scripted_models import ScriptedModel, export_scripted
 
 from object_detection import (
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectionBatch,
     DetectionResult,
     DetectorBackend,
@@ -224,7 +224,7 @@ def onnx_settings(weights: Path) -> DetectorSettings:
         backend=DetectorBackend.YOLOX,
         parameters={"input_width": 32, "input_height": 32, "triton_model_name": "yolox"},
         weights=str(weights),
-        dataset_label_set=DatasetLabelSet.COCO80,
+        dataset_class_set=DatasetClassSet.COCO80,
         runtime=RuntimeKind.ONNX,
         device=Device.CPU,
         batch_size=1,
@@ -244,7 +244,7 @@ def onnx_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def assert_car(batch: DetectionBatch) -> None:
     assert [len(result) for result in batch] == [1, 1]
-    assert batch.class_names == ("car", "car") and batch.label_set == Coco80Class
+    assert batch.class_names == ("car", "car") and batch.class_set == Coco80Class
     np.testing.assert_allclose(batch.xyxy, [[16, 24, 48, 40], [8, 12, 24, 20]], atol=1e-4)
 
 
@@ -261,7 +261,7 @@ def test_a_triton_server_runs_the_same_file(onnx_file: Path, monkeypatch: pytest
         backend=DetectorBackend.YOLOX,
         parameters={"input_width": 32, "input_height": 32, "triton_model_name": "yolox"},
         weights="yolox-nano",
-        dataset_label_set=DatasetLabelSet.COCO80,
+        dataset_class_set=DatasetClassSet.COCO80,
         runtime=RuntimeKind.TRITON,
         batch_size=1,
     )

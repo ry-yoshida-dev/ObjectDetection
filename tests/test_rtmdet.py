@@ -7,7 +7,7 @@ from scripted_models import ScriptedModel
 
 from object_detection import (
     DETECTOR_PRESETS,
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectionBatch,
     DetectionResult,
     DetectorBackend,
@@ -29,7 +29,7 @@ def detector(model: ScriptedModel, post_processing: PostProcessing) -> RtmdetDet
         backend=DetectorBackend.RTMDET,
         parameters={"input_width": 64, "input_height": 64},
         weights="model.onnx",
-        dataset_label_set=DatasetLabelSet.PERSON,
+        dataset_class_set=DatasetClassSet.PERSON,
         runtime=RuntimeKind.ONNX,
         device=Device.CPU,
         batch_size=2,
@@ -65,7 +65,7 @@ def test_boxes_are_mapped_back_to_each_image() -> None:
     np.testing.assert_allclose(
         batch[1].xyxy, np.array([[2, 4, 6, 8], [1, 1, 5, 5]], dtype=np.float64) * scale, atol=1e-4
     )
-    assert batch.label_set == PersonClass
+    assert batch.class_set == PersonClass
     assert set(batch.class_names) == {"person"}
 
 
@@ -97,6 +97,6 @@ def test_other_models_are_refused() -> None:
 
 def test_the_packaged_weights_know_people_only() -> None:
     for name in ("rtmdet/nano_person", "rtmdet/m_person"):
-        assert DETECTOR_PRESETS.load(name).dataset_label_set is DatasetLabelSet.PERSON
+        assert DETECTOR_PRESETS.load(name).dataset_class_set is DatasetClassSet.PERSON
     with pytest.raises(KeyError, match="car"):
         detector(ScriptedModel(outputs([[[0.0] * 5]])), PostProcessing(class_names=("car",)))

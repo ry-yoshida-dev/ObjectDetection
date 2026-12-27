@@ -5,7 +5,7 @@ detector:
     revision: null
   weights: lwdetr_tiny_30e_objects365
   weights_license: null
-  dataset_label_set: objects365
+  dataset_class_set: objects365
   batch_size: 8
   device: auto
   precision: float32

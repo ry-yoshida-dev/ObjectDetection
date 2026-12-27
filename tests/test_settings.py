@@ -11,7 +11,7 @@ from transformers import CONFIG_MAPPING
 import object_detection
 from object_detection import (
     DETECTOR_PRESETS,
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectorBackend,
     DetectorSettings,
     OnnxRuntimeOptions,
@@ -49,7 +49,7 @@ def test_every_preset_builds_valid_settings(path: Path) -> None:
             assert settings.runtime is RuntimeKind.ONNX
             # Nearly every published ONNX file has a fixed batch of one image.
             assert settings.batch_size == 1
-    assert settings.dataset_label_set is not None
+    assert settings.dataset_class_set is not None
     assert settings.post_processing.class_names == ()
     assert settings.weights_license is None
     assert settings.onnx_runtime == OnnxRuntimeOptions()
@@ -64,7 +64,7 @@ def test_every_preset_builds_valid_settings(path: Path) -> None:
         "parameters",
         "weights",
         "weights_license",
-        "dataset_label_set",
+        "dataset_class_set",
         "batch_size",
         "device",
         "precision",
@@ -80,7 +80,7 @@ def test_every_preset_builds_valid_settings(path: Path) -> None:
 
 def test_objects365_presets_say_so() -> None:
     for name in ("detr/d_fine/large_obj365", "detr/lw_detr/tiny_objects365"):
-        assert DETECTOR_PRESETS.load(name).dataset_label_set is DatasetLabelSet.OBJECTS365
+        assert DETECTOR_PRESETS.load(name).dataset_class_set is DatasetClassSet.OBJECTS365
 
 
 def test_family_model_types_are_known_to_transformers() -> None:
@@ -120,7 +120,7 @@ def test_edited_preset_files_are_read(tmp_path: Path) -> None:
     settings: DetectorSettings = DETECTOR_PRESETS.load_file(tmp_path / "settings.yaml")
     assert settings.weights_license is License.APACHE_2_0
     assert settings.backend_parameters == DetrParameters(family=DetrFamily.DETR, revision="0123abc")
-    assert settings.dataset_label_set is None
+    assert settings.dataset_class_set is None
     assert settings.post_processing == PostProcessing(confidence_threshold=0.3, class_names=("person", "car"))
 
 

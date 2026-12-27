@@ -11,7 +11,7 @@ from inference_engine.testing import InProcessTritonServer
 from PIL import Image
 
 from object_detection import (
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectionResult,
     DetectorBackend,
     DetectorExporter,
@@ -41,7 +41,7 @@ def torch_settings(directory: Path, family: DetrFamily) -> DetectorSettings:
         backend=DetectorBackend.DETR,
         parameters={"family": family.value},
         weights=str(directory),
-        dataset_label_set=DatasetLabelSet.COCO80,
+        dataset_class_set=DatasetClassSet.COCO80,
         device=Device.CPU,
         post_processing=PostProcessing(confidence_threshold=0.0, max_detections=6),
     )
@@ -134,7 +134,7 @@ def test_unverified_families_and_exports_are_not_exported(
 
 def test_backends_without_checkpoints_to_export_are_refused(tmp_path: Path) -> None:
     settings: DetectorSettings = DetectorSettings(
-        backend=DetectorBackend.ULTRALYTICS, weights="yolo26n.pt", dataset_label_set=DatasetLabelSet.COCO80
+        backend=DetectorBackend.ULTRALYTICS, weights="yolo26n.pt", dataset_class_set=DatasetClassSet.COCO80
     )
     with pytest.raises(ValueError, match="backend ultralytics cannot be exported"):
         DetectorExporter().export(settings, tmp_path / "export")

@@ -7,10 +7,10 @@ import pytest
 from object_detection_format import Coco80Class, Coco90Class, Objects365Class
 
 from object_detection import (
+    ClassSet,
     CustomClass,
     CustomClasses,
-    DatasetLabelSet,
-    LabelSet,
+    DatasetClassSet,
 )
 
 type ClassRow = tuple[int, int, str, list[str]]
@@ -27,19 +27,19 @@ def published_classes(file_name: str) -> list[ClassRow]:
 
 
 @pytest.mark.parametrize(
-    ("label_set", "file_name", "count"), [(Coco80Class, "coco.json", 80), (Objects365Class, "objects365.json", 365)]
+    ("class_set", "file_name", "count"), [(Coco80Class, "coco.json", 80), (Objects365Class, "objects365.json", 365)]
 )
 def test_classes_keep_their_index_category_id_and_every_spelling(
-    label_set: LabelSet, file_name: str, count: int
+    class_set: ClassSet, file_name: str, count: int
 ) -> None:
     rows: list[ClassRow] = published_classes(file_name)
-    assert len(label_set) == len(rows) == count
+    assert len(class_set) == len(rows) == count
     assert [index for index, _, _, _ in rows] == list(range(count))
-    assert label_set.category_ids().tolist() == [category_id for _, category_id, _, _ in rows]
+    assert class_set.category_ids().tolist() == [category_id for _, category_id, _, _ in rows]
     for index, _, label, aliases in rows:
         for spelling in (label, *aliases):
             for written in (spelling, spelling.upper(), spelling.lower(), f"  {spelling.replace(' ', '   ')} "):
-                assert label_set.find(written) == index, written
+                assert class_set.find(written) == index, written
 
 
 def test_ten_coco_numbers_have_no_class() -> None:
@@ -49,20 +49,20 @@ def test_ten_coco_numbers_have_no_class() -> None:
     assert unused == published("coco.json")["reserved"]
 
 
-def test_every_label_set_has_the_same_interface() -> None:
+def test_every_class_set_has_the_same_interface() -> None:
     helmets: CustomClasses = CustomClasses((CustomClass(3, "helmet"),))
-    label_sets: tuple[LabelSet, ...] = (Coco80Class, Objects365Class, helmets)
-    for label_set in label_sets:
-        labels: tuple[str, ...] = label_set.labels()
-        assert len(label_set) == len(labels) == len(label_set.category_ids())
-        np.testing.assert_array_equal(label_set.indices_of(labels), np.arange(len(labels)))
+    class_sets: tuple[ClassSet, ...] = (Coco80Class, Objects365Class, helmets)
+    for class_set in class_sets:
+        labels: tuple[str, ...] = class_set.labels()
+        assert len(class_set) == len(labels) == len(class_set.category_ids())
+        np.testing.assert_array_equal(class_set.indices_of(labels), np.arange(len(labels)))
         with pytest.raises(KeyError, match="unicorn"):
-            label_set.indices_of([labels[0], "unicorn"])
+            class_set.indices_of([labels[0], "unicorn"])
 
 
-def test_dataset_label_sets_give_their_enum() -> None:
-    assert DatasetLabelSet.COCO80.class_type is Coco80Class
-    assert DatasetLabelSet.OBJECTS365.class_type is Objects365Class
+def test_dataset_class_sets_give_their_enum() -> None:
+    assert DatasetClassSet.COCO80.class_type is Coco80Class
+    assert DatasetClassSet.OBJECTS365.class_type is Objects365Class
 
 
 def test_custom_classes_are_equal_when_their_members_are() -> None:

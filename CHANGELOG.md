@@ -18,6 +18,17 @@ the API.
   arguments. A backend says what is exported in `DetectorParameters.onnx_source`. Existing exports load unchanged.
 - **Breaking:** `backends.detr.graph.DetrGraph` is `backends.detr.module.DetrModule`, and the `graph` argument of the
   detectors is `model`.
+- **Breaking:** what was called a label set is a class set, since it holds classes. The names and values of the
+  datasets are unchanged:
+
+| Old | New |
+| --- | --- |
+| `LabelSet`, `DatasetLabelSet` | `ClassSet`, `DatasetClassSet` |
+| `label_set` of detectors, detections and ONNX parameters | `class_set` |
+| `dataset_label_set` of the settings and YAML | `dataset_class_set` |
+| `--dataset-label-set` | `--dataset-class-set` |
+| `label_set` in the written JSON | `class_set` |
+| `object_detection.labels` | `object_detection.classes` |
 
 ### Removed
 

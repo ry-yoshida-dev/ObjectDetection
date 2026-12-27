@@ -13,7 +13,7 @@ Unit tests on tiny random checkpoints built locally, so no weights are downloade
 | [scripted_models.py](./scripted_models.py) | ONNX files, in memory or in a file, that return given outputs. |
 | [data/](./data) | `id2label` of real checkpoints, one file per numbering of columns, and the label tables of 0.2.1, which the class enums must equal. |
 | [test_package_import.py](./test_package_import.py) | Import without loading `torch` or `transformers`. |
-| [test_label_sets.py](./test_label_sets.py) | Class enums, the two COCO numberings and lookup by name, against the published label tables. |
+| [test_class_sets.py](./test_class_sets.py) | Class enums, the two COCO numberings and lookup by name, against the published label tables. |
 | [test_detr_label_columns.py](./test_detr_label_columns.py) | The class of every column of real `id2label`s. |
 | [test_settings.py](./test_settings.py) | Settings, the parameters of the backend and every preset. |
 | [test_config.py](./test_config.py) | Every preset through `DictConfigHandler`, and Hydra composition with overrides into `DetectionConfig`. |

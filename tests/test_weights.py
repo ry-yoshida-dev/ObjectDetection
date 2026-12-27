@@ -21,7 +21,7 @@ from model_downloader import HubSnapshot, ModelDownloader, ModelWeights, Unknown
 from object_detection import (
     DETECTION_WEIGHTS,
     DETECTOR_PRESETS,
-    DatasetLabelSet,
+    DatasetClassSet,
     DetectorBackend,
     DetectorSettings,
     Device,
@@ -70,7 +70,7 @@ def test_every_preset_names_declared_catalog_weights(name: str) -> None:
     if settings.backend is not DetectorBackend.ULTRALYTICS:
         assert weights.origin.paper_url is not None and weights.origin.paper_url.startswith("https://arxiv.org/abs/")
     label_dataset: DatasetTerms = (
-        DatasetTerms.OBJECTS365 if settings.dataset_label_set is DatasetLabelSet.OBJECTS365 else DatasetTerms.COCO
+        DatasetTerms.OBJECTS365 if settings.dataset_class_set is DatasetClassSet.OBJECTS365 else DatasetTerms.COCO
     )
     assert label_dataset in weights.training_datasets
 
@@ -181,7 +181,7 @@ def test_local_checkpoints_are_undeclared_unless_their_license_is_given(checkpoi
         backend=DetectorBackend.DETR,
         parameters={"family": DetrFamily.DETR.value},
         weights=str(checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders")),
-        dataset_label_set=DatasetLabelSet.COCO80,
+        dataset_class_set=DatasetClassSet.COCO80,
         device=Device.CPU,
         post_processing=PostProcessing(),
     )

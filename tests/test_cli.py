@@ -15,9 +15,9 @@ from object_detection_format import Coco80Class
 from PIL import Image
 
 from object_detection import (
-    DatasetLabelSet,
+    ClassSet,
+    DatasetClassSet,
     DetectorSettings,
-    LabelSet,
     ObjectDetector,
     PostProcessing,
     RuntimeKind,
@@ -38,7 +38,7 @@ class StubDetector(ObjectDetector):
     received_downloaders: ClassVar[list[ModelDownloader | None]] = []
 
     @property
-    def label_set(self) -> LabelSet:
+    def class_set(self) -> ClassSet:
         return Coco80Class
 
     def _detect_mini_batch(
@@ -58,7 +58,7 @@ class StubDetector(ObjectDetector):
             boxes=Boxes2D(torch.tensor([box for box, _, _ in rows]).reshape(*shape, 4), Box2DFormat.XYXY),
             confidences=torch.tensor([confidence for _, confidence, _ in rows]).reshape(shape),
             class_indices=torch.tensor([class_index for _, _, class_index in rows]).reshape(shape),
-            label_set=self.label_set,
+            class_set=self.class_set,
             image_sizes=tuple(image_sizes),
             is_valid=torch.ones(shape, dtype=torch.bool),
         )
@@ -105,7 +105,7 @@ def test_writes_detections_of_every_file(tmp_path: Path) -> None:
         "image": str(tmp_path / "in" / "a.png"),
         "width": 8,
         "height": 4,
-        "label_set": "coco80",
+        "class_set": "coco80",
         "box_format": "xyxy",
         "detections": [
             {
@@ -183,7 +183,7 @@ def test_overrides_reach_the_settings(tmp_path: Path) -> None:
         "--parameters",
         "family=d_fine",
         "revision=v1",
-        "--dataset-label-set",
+        "--dataset-class-set",
         "objects365",
         "--classes",
         "Person",
@@ -204,7 +204,7 @@ def test_overrides_reach_the_settings(tmp_path: Path) -> None:
     settings: DetectorSettings = StubDetector.received_settings[0]
     assert settings.weights == "my/model"
     assert settings.backend_parameters == DetrParameters(family=DetrFamily.D_FINE, revision="v1")
-    assert settings.dataset_label_set is DatasetLabelSet.OBJECTS365
+    assert settings.dataset_class_set is DatasetClassSet.OBJECTS365
     assert settings.post_processing == PostProcessing(
         confidence_threshold=0.25, max_detections=7, class_names=("Person", "Car")
     )
@@ -246,7 +246,7 @@ def test_onnx_files_are_named_with_their_runtime(tmp_path: Path) -> None:
         ("--preset", "detr/d_fine/medium_coco", "--parameters", "family=detr"),
         ("--preset", "detr/d_fine/medium_coco", "--backend", "detr"),
         ("--preset", "yolox/nano_coco", "--runtime", "onnx"),
-        ("--weights", "yolox-nano", "--backend", "yolox", "--dataset-label-set", "coco80"),
+        ("--weights", "yolox-nano", "--backend", "yolox", "--dataset-class-set", "coco80"),
         ("--preset", "detr/d_fine/gigantic"),
         ("--preset", "detr/d_fine/medium_coco", "--batch-size", "0"),
         ("--preset", "detr/d_fine/medium_coco", "--nms-iou-threshold", "1.5"),

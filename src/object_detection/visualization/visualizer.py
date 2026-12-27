@@ -183,7 +183,7 @@ class DetectionVisualizer:
         canvas.draw_boxes(
             pixels, self._box_style, colors=colors, thicknesses=line_widths, opacities=self._opacities(confidences)
         )
-        labels: tuple[str, ...] = result.label_set.labels()
+        labels: tuple[str, ...] = result.class_set.labels()
         class_names: list[str] = [labels[index] for index in class_indices.tolist()]
         texts: list[str] = style.label_format.texts(class_names, confidences)
         if not any(texts):

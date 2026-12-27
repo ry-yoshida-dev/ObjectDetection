@@ -31,7 +31,7 @@ def make_results(seed: int = 0) -> list[DetectionResult]:
                 boxes=Boxes2D(np.concatenate([corners, corners + extents], axis=1), Box2DFormat.XYXY),
                 confidences=generator.uniform(0.0, 1.0, count),
                 class_indices=generator.integers(0, 3, count).astype(np.int64),
-                label_set=Coco80Class,
+                class_set=Coco80Class,
                 image_size=size,
             )
         )
@@ -145,13 +145,13 @@ class TestDetectionBatch:
         with pytest.raises(ValueError, match="at least one"):
             DetectionBatch.from_results([])
 
-    def test_detections_of_different_label_sets_do_not_join(self) -> None:
+    def test_detections_of_different_class_sets_do_not_join(self) -> None:
         batches: list[DetectionBatch] = [
-            DetectionBatch.empty(label_set, SIZES) for label_set in (Coco80Class, Objects365Class)
+            DetectionBatch.empty(class_set, SIZES) for class_set in (Coco80Class, Objects365Class)
         ]
-        with pytest.raises(ValueError, match="one label set"):
+        with pytest.raises(ValueError, match="one class set"):
             DetectionBatch.concatenate(batches)
-        with pytest.raises(ValueError, match="one label set"):
+        with pytest.raises(ValueError, match="one class set"):
             DetectionBatch.from_results([batch[0] for batch in batches])
 
     def test_batch_without_detections(self) -> None:

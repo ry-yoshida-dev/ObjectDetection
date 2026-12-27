@@ -7,7 +7,7 @@ import numpy as np
 from array_type import BoolArray, Float64Array, Int64Array
 from geometry import Box2DFormat, Boxes2D
 
-from ..labels import LabelSet
+from ..classes import ClassSet
 
 
 @dataclass(frozen=True, eq=False)
@@ -30,21 +30,21 @@ class ArrayDetections(ABC):
     confidences : Float64Array
         Confidence of each detection in ``[0, 1]``, shape (N,).
     class_indices : Int64Array
-        Class index of each detection in ``label_set``, shape (N,), comparable with the dataset's enum:
+        Class index of each detection in ``class_set``, shape (N,), comparable with the dataset's enum:
         ``class_indices == Coco80Class.PERSON``.
-    label_set : LabelSet
-        Label set the classes belong to.
+    class_set : ClassSet
+        Class set the classes belong to.
 
     Raises
     ------
     ValueError
-        If the arrays do not have one row per detection or a class index is outside the label set.
+        If the arrays do not have one row per detection or a class index is outside the class set.
     """
 
     boxes: Boxes2D[Float64Array]
     confidences: Float64Array
     class_indices: Int64Array
-    label_set: LabelSet
+    class_set: ClassSet
 
     def __post_init__(self) -> None:
         rows: tuple[int, ...] = self.boxes.value.shape[:-1]
@@ -54,7 +54,7 @@ class ArrayDetections(ABC):
             raise ValueError(f"confidences must have shape {rows}. got {self.confidences.shape}")
         if self.class_indices.shape != rows:
             raise ValueError(f"class_indices must have shape {rows}. got {self.class_indices.shape}")
-        class_count: int = len(self.label_set)
+        class_count: int = len(self.class_set)
         if rows[0] and (self.class_indices.min() < 0 or self.class_indices.max() >= class_count):
             raise ValueError(f"class_indices must be in [0, {class_count}). got {self.class_indices}")
 
@@ -108,7 +108,7 @@ class ArrayDetections(ABC):
         Int64Array
             Category ids, shape (N,).
         """
-        return self.label_set.category_ids()[self.class_indices]
+        return self.class_set.category_ids()[self.class_indices]
 
     @property
     def class_names(self) -> tuple[str, ...]:
@@ -120,7 +120,7 @@ class ArrayDetections(ABC):
         tuple[str, ...]
             One name per detection.
         """
-        names: tuple[str, ...] = self.label_set.labels()
+        names: tuple[str, ...] = self.class_set.labels()
         indices: list[int] = self.class_indices.tolist()
         return tuple(names[index] for index in indices)
 
@@ -174,9 +174,9 @@ class ArrayDetections(ABC):
         Raises
         ------
         KeyError
-            If a name matches no class of the label set.
+            If a name matches no class of the class set.
         """
-        return np.flatnonzero(np.isin(self.class_indices, self.label_set.indices_of(class_names))).astype(np.int64)
+        return np.flatnonzero(np.isin(self.class_indices, self.class_set.indices_of(class_names))).astype(np.int64)
 
     def rows_by_confidence(self) -> Int64Array:
         """
@@ -219,7 +219,7 @@ class ArrayDetections(ABC):
 
         groups: Int64Array = self.image_indices
         if not is_class_agnostic:
-            groups = groups * len(self.label_set) + self.class_indices
+            groups = groups * len(self.class_set) + self.class_indices
         # torch.tensor copies, since it has no read-only tensors and these arrays may be read-only views.
         kept: torch.Tensor = batched_nms(
             torch.tensor(self.xyxy), torch.tensor(self.confidences), torch.tensor(groups), iou_threshold

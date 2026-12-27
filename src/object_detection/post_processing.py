@@ -17,7 +17,7 @@ class PostProcessing:
     max_detections : int
         Most detections per image, the most confident ones.
     class_names : tuple[str, ...]
-        Classes to detect, by name or alias of the detector's label set; empty detects every class.
+        Classes to detect, by name or alias of the detector's class set; empty detects every class.
 
     Raises
     ------

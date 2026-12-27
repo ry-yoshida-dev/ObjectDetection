@@ -95,9 +95,9 @@ class PackedDetectionTensors(TensorDetections):
         Raises
         ------
         KeyError
-            If a name matches no class of the label set.
+            If a name matches no class of the class set.
         """
-        kept: torch.Tensor = HostUpload.tensor(self.label_set.indices_of(class_names), torch.int64, self.device)
+        kept: torch.Tensor = HostUpload.tensor(self.class_set.indices_of(class_names), torch.int64, self.device)
         return torch.isin(self.class_indices, kept).nonzero().squeeze(1)
 
     def rows_by_confidence(self) -> torch.Tensor:
@@ -223,7 +223,7 @@ class PackedDetectionTensors(TensorDetections):
             boxes=Boxes2D(boxes.double().numpy(), self.box_format),
             confidences=confidences.double().numpy(),
             class_indices=class_indices.numpy(),
-            label_set=self.label_set,
+            class_set=self.class_set,
             row_groups=RowGroups(offsets.numpy()),
             image_sizes=self.image_sizes,
         )
@@ -235,7 +235,7 @@ class PackedDetectionTensors(TensorDetections):
             boxes=self.boxes[rows],
             confidences=self.confidences[rows],
             class_indices=self.class_indices[rows],
-            label_set=self.label_set,
+            class_set=self.class_set,
             image_sizes=image_sizes,
             row_groups=row_groups,
         )

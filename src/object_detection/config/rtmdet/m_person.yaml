@@ -7,7 +7,7 @@ detector:
     triton_model_name: null
   weights: rtmdet-m-person
   weights_license: null
-  dataset_label_set: person
+  dataset_class_set: person
   batch_size: 1
   device: auto
   precision: float32

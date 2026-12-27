@@ -49,7 +49,7 @@ class RtmdetDetector(OnnxDetector[RtmdetParameters]):
         ValueError
             If the model has other inputs or outputs.
         KeyError
-            If ``settings.post_processing`` names a class the label set lacks.
+            If ``settings.post_processing`` names a class the class set lacks.
         """
         super().__init__(settings, parameters, model, use_assessment=use_assessment)
         if set(model.output_names) != set(RtmdetOutputName):

@@ -5,7 +5,7 @@ import torch
 from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
 
-from ..labels import LabelSet
+from ..classes import ClassSet
 
 
 @dataclass(frozen=True, eq=False)
@@ -21,9 +21,9 @@ class TensorDetections(ABC):
     confidences : torch.Tensor
         Confidence of each row in ``[0, 1]``, shape (...).
     class_indices : torch.Tensor
-        Class index of each row in ``label_set``, e.g. a ``Coco80Class`` value, int64, shape (...).
-    label_set : LabelSet
-        Label set the classes belong to.
+        Class index of each row in ``class_set``, e.g. a ``Coco80Class`` value, int64, shape (...).
+    class_set : ClassSet
+        Class set the classes belong to.
     image_sizes : tuple[ImageSize, ...]
         Size of each image, length B.
 
@@ -37,7 +37,7 @@ class TensorDetections(ABC):
     boxes: Boxes2D[torch.Tensor]
     confidences: torch.Tensor
     class_indices: torch.Tensor
-    label_set: LabelSet
+    class_set: ClassSet
     image_sizes: tuple[ImageSize, ...]
 
     def __post_init__(self) -> None:

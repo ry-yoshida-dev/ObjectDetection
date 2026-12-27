@@ -59,7 +59,7 @@ class DetectionResult(ArrayDetections):
     def __repr__(self) -> str:
         return (
             f"{self.__class__.__name__}(detections={len(self)}, box_format={self.box_format.value!r}, "
-            + f"image_size=({self.image_size.width}, {self.image_size.height}), label_set={self.label_set})"
+            + f"image_size=({self.image_size.width}, {self.image_size.height}), class_set={self.class_set})"
         )
 
     @override

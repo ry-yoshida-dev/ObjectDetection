@@ -38,10 +38,10 @@ class YoloxDetector(OnnxDetector[YoloxParameters]):
     def _decode(self, outputs: dict[str, torch.Tensor]) -> tuple[Boxes2D[torch.Tensor], torch.Tensor, torch.Tensor]:
         (predictions,) = outputs.values()
         grid: YoloxGrid = YoloxGrid(self._input_size)
-        expected: tuple[int, int] = (grid.cell_count, 5 + len(self._label_set))
+        expected: tuple[int, int] = (grid.cell_count, 5 + len(self._class_set))
         if predictions.ndim != 3 or tuple(predictions.shape[1:]) != expected:
             raise ValueError(
-                f"for {self._input_size} and {len(self._label_set)} classes the model must return shape "
+                f"for {self._input_size} and {len(self._class_set)} classes the model must return shape "
                 + f"(B, {expected[0]}, {expected[1]}). got {tuple(predictions.shape)}"
             )
         class_scores, classes = predictions[..., 5:].max(2)

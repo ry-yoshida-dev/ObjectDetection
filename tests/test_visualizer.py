@@ -11,11 +11,11 @@ from object_detection_format import Coco80Class
 from PIL import Image
 
 from object_detection import (
+    ClassSet,
     CustomClass,
     CustomClasses,
     DetectionBatch,
     DetectionResult,
-    LabelSet,
 )
 from object_detection.visualization import (
     ColorMode,
@@ -45,7 +45,7 @@ def make_result(scale: float = 1.0) -> DetectionResult:
         boxes=Boxes2D(xyxy * scale, Box2DFormat.XYXY),
         confidences=np.array([0.95, 0.6, 0.8, 0.3]),
         class_indices=np.array([0, 2, 0, 16], dtype=np.int64),
-        label_set=Coco80Class,
+        class_set=Coco80Class,
         image_size=ImageSize(width=round(400 * scale), height=round(300 * scale)),
     )
 
@@ -170,12 +170,12 @@ def test_rejects_mismatched_inputs() -> None:
 
 @pytest.mark.skipif(not CJK_FONT.is_file(), reason="needs the Hiragino font of macOS")
 def test_cjk_class_names_render_with_a_cjk_font() -> None:
-    japanese: LabelSet = CustomClasses((CustomClass(1, "人"), CustomClass(2, "自動車")))
+    japanese: ClassSet = CustomClasses((CustomClass(1, "人"), CustomClass(2, "自動車")))
     result: DetectionResult = DetectionResult(
         boxes=Boxes2D(np.array([[50, 100, 300, 250]], dtype=np.float64), Box2DFormat.XYXY),
         confidences=np.array([0.9]),
         class_indices=np.array([1], dtype=np.int64),
-        label_set=japanese,
+        class_set=japanese,
         image_size=ImageSize(width=400, height=300),
     )
     drawn: UInt8Array = np.asarray(

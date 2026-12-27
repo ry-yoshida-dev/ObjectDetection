@@ -7,7 +7,7 @@ import numpy as np
 from array_type import BoolArray, Int64Array
 from object_detection_format import Coco80Class, Coco90Class, DatasetClass
 
-from ....labels import CustomClass, CustomClasses, DatasetLabelSet, LabelSet
+from ....classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
 from .placeholder_label import DetrPlaceholderLabel
 
 
@@ -19,42 +19,42 @@ class DetrLabelColumns:
     Checkpoints of one dataset number their outputs differently: 80 columns in ``Coco80Class`` order, 91 columns
     numbered by ``Coco90Class`` with ``"N/A"`` or the paper's names at unused numbers, 366 Objects365 columns with a
     leading ``"None"`` or a trailing ``"N/A"``. ``for_dataset`` finds the numbering from the checkpoint's ``id2label``
-    and checks every name, so detections of every checkpoint come out in the classes of one label set. Columns of no
+    and checks every name, so detections of every checkpoint come out in the classes of one class set. Columns of no
     class (placeholders) were never trained on an object and are never reported as detections.
 
     Attributes
     ----------
-    label_set : LabelSet
-        Label set the columns map onto.
+    class_set : ClassSet
+        Class set the columns map onto.
     column_indices : Int64Array
         Class index of each column, ``-1`` for placeholders, shape (K,).
 
     Raises
     ------
     ValueError
-        If ``column_indices`` is not one-dimensional, holds an index outside the label set, or does not give every
+        If ``column_indices`` is not one-dimensional, holds an index outside the class set, or does not give every
         class exactly one column.
     """
 
     PLACEHOLDER: ClassVar[int] = -1
     MISMATCH_REPORT_LIMIT: ClassVar[int] = 5
 
-    label_set: LabelSet
+    class_set: ClassSet
     column_indices: Int64Array
 
     def __post_init__(self) -> None:
         if self.column_indices.ndim != 1:
             raise ValueError(f"column_indices must be one-dimensional. got shape {self.column_indices.shape}")
         if self.column_indices.size and (
-            self.column_indices.min() < self.PLACEHOLDER or self.column_indices.max() >= len(self.label_set)
+            self.column_indices.min() < self.PLACEHOLDER or self.column_indices.max() >= len(self.class_set)
         ):
-            raise ValueError(f"column_indices must be in [-1, {len(self.label_set)}).")
-        counts: Int64Array = np.bincount(self.mapped_column_indices, minlength=len(self.label_set)).astype(np.int64)
+            raise ValueError(f"column_indices must be in [-1, {len(self.class_set)}).")
+        counts: Int64Array = np.bincount(self.mapped_column_indices, minlength=len(self.class_set)).astype(np.int64)
         if not bool((counts == 1).all()):
-            raise ValueError(f"every class of {self.label_set} needs exactly one column.")
+            raise ValueError(f"every class of {self.class_set} needs exactly one column.")
 
     @classmethod
-    def for_dataset(cls, id2label: Mapping[int, str], dataset: DatasetLabelSet) -> "DetrLabelColumns":
+    def for_dataset(cls, id2label: Mapping[int, str], dataset: DatasetClassSet) -> "DetrLabelColumns":
         """
         Map the columns of a checkpoint trained on a public dataset onto the classes of the dataset.
 
@@ -66,7 +66,7 @@ class DetrLabelColumns:
         ----------
         id2label : Mapping[int, str]
             ``id2label`` of the checkpoint configuration, with the keys ``0`` to ``K - 1``.
-        dataset : DatasetLabelSet
+        dataset : DatasetClassSet
             Dataset the checkpoint was trained on.
 
         Returns
@@ -80,22 +80,22 @@ class DetrLabelColumns:
             If the keys are not ``0`` to ``K - 1`` or no numbering fits, naming the first mismatching columns.
         """
         labels: list[str] = cls._ordered_labels(id2label)
-        label_set: type[DatasetClass] = dataset.class_type
-        by_index: list[int] = [column if column < len(label_set) else cls.PLACEHOLDER for column in range(len(labels))]
-        index_mismatches: list[str] = cls._mismatches(labels, label_set, by_index)
+        class_set: type[DatasetClass] = dataset.class_type
+        by_index: list[int] = [column if column < len(class_set) else cls.PLACEHOLDER for column in range(len(labels))]
+        index_mismatches: list[str] = cls._mismatches(labels, class_set, by_index)
         if not index_mismatches:
-            return cls(label_set=label_set, column_indices=np.array(by_index, dtype=np.int64))
-        used_labels: list[str] = labels if dataset is not DatasetLabelSet.COCO80 else cls._without_unused(labels)
-        by_category_id: list[int] = cls._indices_by_category_id(label_set, len(labels))
-        id_mismatches: list[str] = cls._mismatches(used_labels, label_set, by_category_id)
+            return cls(class_set=class_set, column_indices=np.array(by_index, dtype=np.int64))
+        used_labels: list[str] = labels if dataset is not DatasetClassSet.COCO80 else cls._without_unused(labels)
+        by_category_id: list[int] = cls._indices_by_category_id(class_set, len(labels))
+        id_mismatches: list[str] = cls._mismatches(used_labels, class_set, by_category_id)
         if not id_mismatches:
-            return cls(label_set=label_set, column_indices=np.array(by_category_id, dtype=np.int64))
+            return cls(class_set=class_set, column_indices=np.array(by_category_id, dtype=np.int64))
         mismatches: list[str] = min(index_mismatches, id_mismatches, key=len)
         raise ValueError(
             f"the {len(labels)} checkpoint labels match the classes of {dataset} neither by index nor by category id; "
             + f"the closer numbering has {len(mismatches)} mismatches: "
             + f"{'; '.join(mismatches[: cls.MISMATCH_REPORT_LIMIT])}. "
-            + "Leave dataset_label_set unset for a checkpoint trained on its own classes."
+            + "Leave dataset_class_set unset for a checkpoint trained on its own classes."
         )
 
     @classmethod
@@ -121,15 +121,15 @@ class DetrLabelColumns:
             If the keys are not ``0`` to ``K - 1``, every label is a placeholder, or two labels share a name.
         """
         labels: list[str] = cls._ordered_labels(id2label)
-        label_set: CustomClasses = CustomClasses(
+        class_set: CustomClasses = CustomClasses(
             tuple(
                 CustomClass(category_id=column, label=label)
                 for column, label in enumerate(labels)
                 if not cls.is_placeholder_label(label)
             )
         )
-        indices: list[int] = cls._indices_by_category_id(label_set, len(labels))
-        return cls(label_set=label_set, column_indices=np.array(indices, dtype=np.int64))
+        indices: list[int] = cls._indices_by_category_id(class_set, len(labels))
+        return cls(class_set=class_set, column_indices=np.array(indices, dtype=np.int64))
 
     @classmethod
     def is_placeholder_label(cls, label: str) -> bool:
@@ -190,12 +190,12 @@ class DetrLabelColumns:
         Raises
         ------
         ValueError
-            If an index is outside the label set.
+            If an index is outside the class set.
         """
         is_mapped: BoolArray = self.column_indices != self.PLACEHOLDER
         if class_indices is not None:
-            if class_indices.size and (class_indices.min() < 0 or class_indices.max() >= len(self.label_set)):
-                raise ValueError(f"class indices must be in [0, {len(self.label_set)}). got {class_indices}")
+            if class_indices.size and (class_indices.min() < 0 or class_indices.max() >= len(self.class_set)):
+                raise ValueError(f"class indices must be in [0, {len(self.class_set)}). got {class_indices}")
             is_mapped &= np.isin(self.column_indices, class_indices)
         return np.flatnonzero(is_mapped).astype(np.int64)
 
@@ -219,20 +219,20 @@ class DetrLabelColumns:
         ]
 
     @classmethod
-    def _indices_by_category_id(cls, label_set: LabelSet, column_count: int) -> list[int]:
-        indices: dict[int, int] = {category_id: i for i, category_id in enumerate(label_set.category_ids().tolist())}
+    def _indices_by_category_id(cls, class_set: ClassSet, column_count: int) -> list[int]:
+        indices: dict[int, int] = {category_id: i for i, category_id in enumerate(class_set.category_ids().tolist())}
         return [indices.get(column, cls.PLACEHOLDER) for column in range(column_count)]
 
     @classmethod
-    def _mismatches(cls, labels: list[str], label_set: LabelSet, expected: list[int]) -> list[str]:
-        names: tuple[str, ...] = label_set.labels()
+    def _mismatches(cls, labels: list[str], class_set: ClassSet, expected: list[int]) -> list[str]:
+        names: tuple[str, ...] = class_set.labels()
         mismatches: list[str] = []
         mapped: set[int] = set()
         for column, (label, index) in enumerate(zip(labels, expected, strict=True)):
             if index == cls.PLACEHOLDER:
                 if not cls.is_placeholder_label(label):
                     mismatches.append(f"column {column} {label!r} stands for no class")
-            elif label_set.find(label) != index:
+            elif class_set.find(label) != index:
                 mismatches.append(f"column {column} {label!r} should be {names[index]!r}")
             else:
                 mapped.add(index)

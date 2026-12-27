@@ -8,7 +8,7 @@ from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
 
-from ...labels import LabelSet
+from ...classes import ClassSet
 from ..array import ArrayDetections
 from .single_image import DetectionResult
 
@@ -51,15 +51,15 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
 
     @classmethod
     def empty(
-        cls, label_set: LabelSet, image_sizes: tuple[ImageSize, ...], box_format: Box2DFormat = Box2DFormat.XYXY
+        cls, class_set: ClassSet, image_sizes: tuple[ImageSize, ...], box_format: Box2DFormat = Box2DFormat.XYXY
     ) -> "DetectionBatch":
         """
         Build a batch of images without detections.
 
         Parameters
         ----------
-        label_set : LabelSet
-            Label set of the detector.
+        class_set : ClassSet
+            Class set of the detector.
         image_sizes : tuple[ImageSize, ...]
             Size of each image.
         box_format : Box2DFormat
@@ -74,7 +74,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
             boxes=Boxes2D(np.zeros((0, 4), dtype=np.float64), box_format),
             confidences=np.zeros(0, dtype=np.float64),
             class_indices=np.zeros(0, dtype=np.int64),
-            label_set=label_set,
+            class_set=class_set,
             row_groups=RowGroups.from_counts(np.zeros(len(image_sizes), dtype=np.int64)),
             image_sizes=image_sizes,
         )
@@ -87,7 +87,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
         Parameters
         ----------
         results : Sequence[DetectionResult]
-            Results of one label set; boxes in another format than the first result's are converted to it.
+            Results of one class set; boxes in another format than the first result's are converted to it.
 
         Returns
         -------
@@ -97,7 +97,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
         Raises
         ------
         ValueError
-            If ``results`` is empty or the results have different label sets.
+            If ``results`` is empty or the results have different class sets.
         """
         counts: Int64Array = np.array([len(result) for result in results], dtype=np.int64)
         return cls._joined(results, RowGroups.from_counts(counts), tuple(result.image_size for result in results))
@@ -110,7 +110,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
         Parameters
         ----------
         parts : Sequence[DetectionBatch]
-            Batches of one label set; boxes in another format than the first part's are converted to it.
+            Batches of one class set; boxes in another format than the first part's are converted to it.
 
         Returns
         -------
@@ -120,7 +120,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
         Raises
         ------
         ValueError
-            If ``parts`` is empty or the parts have different label sets.
+            If ``parts`` is empty or the parts have different class sets.
         """
         if len(parts) == 1:
             return parts[0]
@@ -179,7 +179,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
             boxes=self.boxes[rows],
             confidences=self.confidences[rows],
             class_indices=self.class_indices[rows],
-            label_set=self.label_set,
+            class_set=self.class_set,
             image_size=self.image_sizes[position],
         )
 
@@ -215,7 +215,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
             boxes=self.boxes[rows],
             confidences=self.confidences[rows],
             class_indices=self.class_indices[rows],
-            label_set=self.label_set,
+            class_set=self.class_set,
             row_groups=row_groups,
             image_sizes=tuple(self.image_sizes[position] for position in kept),
         )
@@ -234,7 +234,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
     def __repr__(self) -> str:
         return (
             f"{self.__class__.__name__}(images={len(self)}, detections={len(self.confidences)}, "
-            + f"box_format={self.box_format.value!r}, label_set={self.label_set})"
+            + f"box_format={self.box_format.value!r}, class_set={self.class_set})"
         )
 
     @classmethod
@@ -243,14 +243,14 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
     ) -> "DetectionBatch":
         if not parts:
             raise ValueError("at least one result is required.")
-        label_set: LabelSet = parts[0].label_set
-        if any(part.label_set != label_set for part in parts):
-            raise ValueError("the detections to join must share one label set.")
+        class_set: ClassSet = parts[0].class_set
+        if any(part.class_set != class_set for part in parts):
+            raise ValueError("the detections to join must share one class set.")
         return cls(
             boxes=Boxes2D.concatenate([part.boxes for part in parts]),
             confidences=np.concatenate([part.confidences for part in parts]),
             class_indices=np.concatenate([part.class_indices for part in parts]),
-            label_set=label_set,
+            class_set=class_set,
             row_groups=row_groups,
             image_sizes=image_sizes,
         )

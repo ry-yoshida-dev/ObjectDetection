@@ -9,7 +9,7 @@ from image_size import ImageSize
 from license_kit import UseAssessment
 from PIL import Image
 
-from .labels import LabelSet
+from .classes import ClassSet
 from .post_processing import PostProcessing
 from .result.arrays import DetectionBatch, DetectionResult
 from .result.tensors import DetectionTensors
@@ -20,7 +20,7 @@ class ObjectDetector(ABC):
     """
     A loaded detector, which callers give images and get detections from, whatever its backend.
 
-    The detector of each backend implements ``label_set`` and ``_detect_mini_batch``: preparing the
+    The detector of each backend implements ``class_set`` and ``_detect_mini_batch``: preparing the
     images, running the model and turning its outputs into detections. The base owns what they share: mini-batching,
     RGB conversion and the resolution of the classes to detect, so an unknown class name is rejected before any
     computation.
@@ -33,7 +33,7 @@ class ObjectDetector(ABC):
     Attributes
     ----------
     settings : DetectorSettings
-        Backend, weights, label set, post-processing, batching, device and precision.
+        Backend, weights, class set, post-processing, batching, device and precision.
     use_assessment : UseAssessment | None
         Assessment of the intended use the detector was built for, whose requirements (attribution, notices) the
         user must fulfil; None when no use policy was checked.
@@ -44,7 +44,7 @@ class ObjectDetector(ABC):
         Parameters
         ----------
         settings : DetectorSettings
-            Backend, weights, label set, post-processing, batching, device and precision.
+            Backend, weights, class set, post-processing, batching, device and precision.
         use_assessment : UseAssessment | None
             Assessment of the intended use the detector was built for; None when no use policy was checked.
         """
@@ -53,13 +53,13 @@ class ObjectDetector(ABC):
 
     @property
     @abstractmethod
-    def label_set(self) -> LabelSet:
+    def class_set(self) -> ClassSet:
         """
-        Label set the classes of every detection belong to.
+        Class set the classes of every detection belong to.
 
         Returns
         -------
-        LabelSet
+        ClassSet
             The classes of the dataset the settings name, else the model's own.
         """
 
@@ -95,7 +95,7 @@ class ObjectDetector(ABC):
         post_processing : PostProcessing
             Post-processing to apply.
         class_indices : Int64Array | None
-            Label set indices of ``post_processing.class_names``; None when it is empty, for every class.
+            Class set indices of ``post_processing.class_names``; None when it is empty, for every class.
 
         Returns
         -------
@@ -122,7 +122,7 @@ class ObjectDetector(ABC):
         Raises
         ------
         KeyError
-            If ``post_processing.class_names`` names a class the label set lacks.
+            If ``post_processing.class_names`` names a class the class set lacks.
         ValueError
             If the image has a high bit depth.
         """
@@ -149,7 +149,7 @@ class ObjectDetector(ABC):
         Raises
         ------
         KeyError
-            If ``post_processing.class_names`` names a class the label set lacks.
+            If ``post_processing.class_names`` names a class the class set lacks.
         ValueError
             If ``images`` is empty or an image has a high bit depth.
         """
@@ -178,7 +178,7 @@ class ObjectDetector(ABC):
         Raises
         ------
         KeyError
-            If ``post_processing.class_names`` names a class the label set lacks; raised at the call. High-bit-depth
+            If ``post_processing.class_names`` names a class the class set lacks; raised at the call. High-bit-depth
             images raise ``ValueError`` while iterating.
         """
         options: PostProcessing = self.settings.post_processing if post_processing is None else post_processing
@@ -206,7 +206,7 @@ class ObjectDetector(ABC):
         Raises
         ------
         KeyError
-            If ``post_processing.class_names`` names a class the label set lacks; raised at the call. High-bit-depth
+            If ``post_processing.class_names`` names a class the class set lacks; raised at the call. High-bit-depth
             images raise ``ValueError`` while iterating.
         """
         batches: Iterator[DetectionBatch] = self.iter_detect_batches(images, post_processing)
@@ -241,7 +241,7 @@ class ObjectDetector(ABC):
         Raises
         ------
         KeyError
-            If ``post_processing.class_names`` names a class the label set lacks.
+            If ``post_processing.class_names`` names a class the class set lacks.
         ValueError
             If there is no image, or an image is not a ``uint8`` tensor of shape (3, H, W) on the device of the
             others.
@@ -263,7 +263,7 @@ class ObjectDetector(ABC):
 
     def class_indices_of(self, post_processing: PostProcessing) -> Int64Array | None:
         """
-        Label set indices of the classes a post-processing detects.
+        Class set indices of the classes a post-processing detects.
 
         Parameters
         ----------
@@ -278,11 +278,11 @@ class ObjectDetector(ABC):
         Raises
         ------
         KeyError
-            If a class name matches no class of ``label_set``.
+            If a class name matches no class of ``class_set``.
         """
         if not post_processing.class_names:
             return None
-        return self.label_set.indices_of(post_processing.class_names)
+        return self.class_set.indices_of(post_processing.class_names)
 
     def _iter_mini_batches(
         self, images: Iterable[ImageInput], post_processing: PostProcessing, class_indices: Int64Array | None

@@ -6,7 +6,7 @@ from functools import cached_property
 import numpy as np
 from array_type import Int64Array
 
-from .custom_class import CustomClass
+from .entry import CustomClass
 
 
 @dataclass(frozen=True, repr=False)
@@ -14,7 +14,7 @@ class CustomClasses:
     """
     The classes of a model trained on its own dataset, reported by detectors whose settings name no public dataset.
 
-    It has the class methods of a ``DatasetClass`` enum, so detections carry either as their ``LabelSet``. Names are
+    It has the class methods of a ``DatasetClass`` enum, so detections carry either as their ``ClassSet``. Names are
     matched ignoring case and surrounding or repeated whitespace, in any script.
 
     Attributes
@@ -32,7 +32,7 @@ class CustomClasses:
 
     def __post_init__(self) -> None:
         if not self.members:
-            raise ValueError("a label set needs at least one class.")
+            raise ValueError("a class set needs at least one class.")
         if len({member.category_id for member in self.members}) != len(self.members):
             raise ValueError("category ids must be unique.")
         counts: Counter[str] = Counter(key for member in self.members for key in self._matching_keys(member))

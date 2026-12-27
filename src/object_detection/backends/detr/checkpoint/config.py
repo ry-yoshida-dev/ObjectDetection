@@ -16,7 +16,7 @@ from transformers import (
     YolosForObjectDetection,
 )
 
-from ....labels import DatasetLabelSet
+from ....classes import DatasetClassSet
 from ..class_scoring import DetrClassScoring
 from ..family import DetrFamily
 from .label_columns import DetrLabelColumns
@@ -162,13 +162,13 @@ class DetrCheckpointConfig:
             )
         return DetrClassScoring.SIGMOID
 
-    def label_columns(self, dataset: DatasetLabelSet | None) -> DetrLabelColumns:
+    def label_columns(self, dataset: DatasetClassSet | None) -> DetrLabelColumns:
         """
         Find the class of every classifier column.
 
         Parameters
         ----------
-        dataset : DatasetLabelSet | None
+        dataset : DatasetClassSet | None
             Dataset the checkpoint was trained on; None takes the labels of ``id2label`` as its own classes.
 
         Returns

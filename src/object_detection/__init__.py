@@ -1,7 +1,7 @@
 """
-Closed-set object detection behind one interface, with classes mapped onto the label sets of public datasets.
+Closed-set object detection behind one interface, with classes mapped onto the class sets of public datasets.
 
-Label sets, the weights catalog, the backend names and NumPy result types import without ``torch``; the names that need
+Class sets, the weights catalog, the backend names and NumPy result types import without ``torch``; the names that need
 it (settings, detectors, presets, the one-config entry, device-resident results and the runtime options of
 ``inference_engine``) and the visualization names, which need OpenCV through ``image_drawing``, are imported on first
 access. The enums of the classes, such as ``Coco80Class``, are in ``object_detection_format``.
@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from image_size import ImageSize
 
 from .backends import DetectorBackend
-from .labels import CustomClass, CustomClasses, DatasetLabelSet, LabelSet
+from .classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
 from .post_processing import PostProcessing
 from .result import Detection, DetectionBatch, DetectionResult
 from .weights import DETECTION_WEIGHTS
@@ -96,7 +96,7 @@ __all__ = [
     "CudaOptions",
     "CustomClass",
     "CustomClasses",
-    "DatasetLabelSet",
+    "DatasetClassSet",
     "Detection",
     "DetectionBatch",
     "DetectionConfig",
@@ -112,7 +112,7 @@ __all__ = [
     "ImageInput",
     "ImageSize",
     "LabelFormat",
-    "LabelSet",
+    "ClassSet",
     "ObjectDetector",
     "OnnxAccelerator",
     "OnnxExecutionProvider",

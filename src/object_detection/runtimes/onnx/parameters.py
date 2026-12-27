@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 from ...backends.parameters import DetectorParameters
-from ...labels import CustomClass, CustomClasses, LabelSet
+from ...classes import ClassSet, CustomClass, CustomClasses
 
 if TYPE_CHECKING:
     from ...settings import DetectorSettings
@@ -26,7 +26,7 @@ class OnnxParameters(DetectorParameters):
         Height of the images the model takes, in pixels.
     class_names : tuple[str, ...]
         Classes of the model in the order it numbers them, for a model trained on its own classes. Empty when
-        ``dataset_label_set`` of the settings names the dataset, whose classes the model must number in order.
+        ``dataset_class_set`` of the settings names the dataset, whose classes the model must number in order.
     triton_model_name : str | None
         Name of the model on the Triton server; needed with ``runtime`` ``triton`` only.
 
@@ -61,7 +61,7 @@ class OnnxParameters(DetectorParameters):
         ------
         ValueError
             If ``runtime`` is ``pytorch``, ``triton`` is chosen without ``triton_model_name``, or not exactly one of
-            ``dataset_label_set`` and ``class_names`` is given.
+            ``dataset_class_set`` and ``class_names`` is given.
         """
         # Imported here because importing object_detection loads these parameters but not inference_engine.
         from inference_engine import RuntimeKind
@@ -70,13 +70,13 @@ class OnnxParameters(DetectorParameters):
             raise ValueError(f"backend {settings.backend} runs ONNX files; set runtime to onnx or triton.")
         if settings.runtime is RuntimeKind.TRITON and self.triton_model_name is None:
             raise ValueError("runtime triton needs triton_model_name in parameters.")
-        if (settings.dataset_label_set is None) is not bool(self.class_names):
+        if (settings.dataset_class_set is None) is not bool(self.class_names):
             raise ValueError(
-                f"backend {settings.backend} needs either dataset_label_set or class_names in parameters, "
+                f"backend {settings.backend} needs either dataset_class_set or class_names in parameters, "
                 + "since an ONNX file does not name its classes."
             )
 
-    def label_set(self, settings: DetectorSettings) -> LabelSet:
+    def class_set(self, settings: DetectorSettings) -> ClassSet:
         """
         Classes of the model, class ``i`` being its output ``i``.
 
@@ -87,11 +87,11 @@ class OnnxParameters(DetectorParameters):
 
         Returns
         -------
-        LabelSet
-            The classes of ``dataset_label_set``, else ``class_names`` numbered from 0.
+        ClassSet
+            The classes of ``dataset_class_set``, else ``class_names`` numbered from 0.
         """
-        if settings.dataset_label_set is not None:
-            return settings.dataset_label_set.class_type
+        if settings.dataset_class_set is not None:
+            return settings.dataset_class_set.class_type
         return self._custom_classes()
 
     def _custom_classes(self) -> CustomClasses:

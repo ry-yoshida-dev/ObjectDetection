@@ -15,7 +15,7 @@ from model_downloader import ModelDownloader
 from omegaconf import OmegaConf
 
 from ..backends import DetectorBackend
-from ..labels import DatasetLabelSet
+from ..classes import DatasetClassSet
 from ..post_processing import PostProcessing
 from ..presets import DETECTOR_PRESETS
 from ..result.arrays import DetectionBatch
@@ -28,7 +28,7 @@ class DetectCommand:
 
     Settings come from a packaged preset (``--preset detr/d_fine/medium_coco``), a YAML file in the preset format
     (``--config``) or weights with their backend (``--weights``, ``--backend detr``, ``--parameters family=d_fine`` and
-    optionally ``--dataset-label-set`` and ``--runtime``); the other options override them. Each image gets
+    optionally ``--dataset-class-set`` and ``--runtime``); the other options override them. Each image gets
     ``<stem>.json`` in the output directory, stating the dataset of the classes (``null`` for a model trained on its
     own) and the ``box_format`` of the boxes (the detector's own unless ``--box-format`` asks for another), and listing
     every detection with its box in absolute pixels, confidence, class name, class index (``Coco80Class`` for COCO) and
@@ -125,7 +125,7 @@ class DetectCommand:
             )
             paths: list[str] = [images.pending_paths.popleft() for _ in range(len(batch))]
             for path, document in zip(
-                paths, cls._documents(paths, batch, settings.dataset_label_set, box_format), strict=True
+                paths, cls._documents(paths, batch, settings.dataset_class_set, box_format), strict=True
             ):
                 text: str = json.dumps(document, indent=2, ensure_ascii=False)
                 (output_directory / f"{Path(path).stem}.json").write_text(text + "\n", encoding="utf-8")
@@ -160,9 +160,9 @@ class DetectCommand:
             help="parameters of --backend as in a preset, e.g. family=d_fine",
         )
         parser.add_argument(
-            "--dataset-label-set",
-            type=DatasetLabelSet,
-            choices=list(DatasetLabelSet),
+            "--dataset-class-set",
+            type=DatasetClassSet,
+            choices=list(DatasetClassSet),
             help="classes of the dataset --weights was trained on; omitted for a model trained on its own classes",
         )
         parser.add_argument(
@@ -199,11 +199,11 @@ class DetectCommand:
         weights_options: list[object] = [
             namespace.backend,
             namespace.parameters,
-            namespace.dataset_label_set,
+            namespace.dataset_class_set,
             namespace.runtime,
         ]
         if namespace.weights is None and any(option is not None for option in weights_options):
-            parser.error("--backend, --parameters, --dataset-label-set and --runtime only apply to --weights.")
+            parser.error("--backend, --parameters, --dataset-class-set and --runtime only apply to --weights.")
         settings: DetectorSettings
         if namespace.preset is not None:
             settings = DETECTOR_PRESETS.load(namespace.preset)
@@ -217,7 +217,7 @@ class DetectCommand:
                 backend=namespace.backend,
                 parameters={str(name): value for name, value in OmegaConf.from_dotlist(assignments).items()},
                 weights=str(namespace.weights),
-                dataset_label_set=namespace.dataset_label_set,
+                dataset_class_set=namespace.dataset_class_set,
                 runtime=RuntimeKind.PYTORCH if namespace.runtime is None else namespace.runtime,
             )
         post_processing: PostProcessing = settings.post_processing
@@ -241,7 +241,7 @@ class DetectCommand:
 
     @staticmethod
     def _documents(
-        paths: Sequence[str], batch: DetectionBatch, dataset: DatasetLabelSet | None, box_format: Box2DFormat | None
+        paths: Sequence[str], batch: DetectionBatch, dataset: DatasetClassSet | None, box_format: Box2DFormat | None
     ) -> list[dict[str, object]]:
         # Every field is converted and listed once for the whole mini-batch, then cut into the rows of each image.
         written_format: Box2DFormat = batch.box_format if box_format is None else box_format
@@ -259,7 +259,7 @@ class DetectCommand:
                 "image": path,
                 "width": image_size.width,
                 "height": image_size.height,
-                "label_set": None if dataset is None else dataset.value,
+                "class_set": None if dataset is None else dataset.value,
                 "box_format": written_format.value,
                 "detections": [
                     {name: values[row] for name, values in columns}

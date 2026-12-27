@@ -13,8 +13,8 @@ from license_kit import UseAssessment
 from model_downloader import DownloadedModel, ModelDownloader
 from PIL import Image
 
+from ...classes import ClassSet
 from ...detector import ObjectDetector
-from ...labels import LabelSet
 from ...post_processing import PostProcessing
 from ...result.tensors import DetectionTensors, PackedDetectionTensors
 from ...settings import DetectorSettings
@@ -59,14 +59,14 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
         ValueError
             If the model takes more than one input.
         KeyError
-            If ``settings.post_processing`` names a class the label set lacks.
+            If ``settings.post_processing`` names a class the class set lacks.
         """
         super().__init__(settings, use_assessment=use_assessment)
         if len(model.input_names) != 1:
             raise ValueError(f"the model must take images as its only input. got {model.input_names}")
         self._parameters: ParametersT = parameters
         self._model: ModelRuntime = model
-        self._label_set: LabelSet = parameters.label_set(settings)
+        self._class_set: ClassSet = parameters.class_set(settings)
         self._input_size: ImageSize = ImageSize(width=parameters.input_width, height=parameters.input_height)
         self.class_indices_of(settings.post_processing)
 
@@ -80,7 +80,7 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
         Parameters
         ----------
         settings : DetectorSettings
-            Weights, runtime, label set, post-processing and batching.
+            Weights, runtime, class set, post-processing and batching.
         parameters : ParametersT
             Parameters of the settings.
         model_downloader : ModelDownloader
@@ -116,16 +116,16 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
 
     @property
     @override
-    def label_set(self) -> LabelSet:
+    def class_set(self) -> ClassSet:
         """
-        Label set the classes of every detection belong to.
+        Class set the classes of every detection belong to.
 
         Returns
         -------
-        LabelSet
-            The classes of ``dataset_label_set``, else those ``class_names`` of the parameters lists.
+        ClassSet
+            The classes of ``dataset_class_set``, else those ``class_names`` of the parameters lists.
         """
-        return self._label_set
+        return self._class_set
 
     @abstractmethod
     def _letterbox(self, image_size: ImageSize) -> Letterbox:
@@ -180,7 +180,7 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
             boxes=boxes,
             confidences=confidences.float(),
             class_indices=classes,
-            label_set=self._label_set,
+            class_set=self._class_set,
             image_sizes=tuple(image_sizes),
             is_valid=is_kept,
         )
