@@ -10,10 +10,8 @@ from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
 from object_detection_format import Coco80Class
 
-from object_detection import (
-    DetectionBatch,
-)
-from object_detection.result.tensors import DetectionTensors, PackedDetectionTensors
+from object_detection import DetectionBatch
+from object_detection.results.tensors import DetectionTensors, PackedDetectionTensors
 
 IMAGE_COUNT: int = 4
 CANDIDATE_COUNT: int = 40

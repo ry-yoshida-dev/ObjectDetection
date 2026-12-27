@@ -9,13 +9,35 @@ the API.
 
 ### Changed
 
+- **Breaking:** `weights` of the settings is the `WeightsSettings` of ModelDownloader, imported from `model_downloader`, and
+  a loaded detector has the license of its weights, always set:
+
+| Old | New |
+| --- | --- |
+| `weights: <name>` | `weights: {name: <name>}`, `detector.weights.name=<name>` on a Hydra command line |
+| `weights_license` | `weights.license` |
+| `parameters.revision` of `detr`, `--parameters revision=<revision>` | `weights.revision`, `--revision <revision>` |
+| `ObjectDetector.use_assessment` | `ObjectDetector.license`; `license_kit.UseAssessment.of(detector.license, use)` gives the requirements of a use |
+
+- **Breaking:** how a detector runs is in a section of its own, `execution`, which is the `RuntimeSettings` of
+  InferenceEngine and the same for every model: `device`, `precision`, `batch_size`, `runtime`, `onnx_runtime`,
+  `triton_url` and `triton_protocol` move there. `DetectorSettings(device=...)` is
+  `DetectorSettings(execution=RuntimeSettings(device=...))`. Settings that give no `batch_size` run 16 images at once
+  instead of 8; the presets keep theirs.
 - `detr` checkpoints are declared and located by ModelDownloader and loaded by the new dependency ModelLoader. Pinned
   revisions, digests, licenses and dataset terms are unchanged.
-- **Breaking:** `DetrCheckpointConfig.read` takes a `model_loader.transformers.TransformersLoader`.
+- `detr` imports the `transformers` model of the family it runs only, instead of those of all ten.
+- **Breaking:** detectors are dataclasses built by keyword. A subclass of `ObjectDetector` defines the property `device`.
+- Exports of `detr` resize images on the device of the model, as every other detector does, instead of on the device the
+  given tensors are on.
+- `object-detect` reports weights that cannot be loaded as a usage error, before it makes the output directory.
+- `DetectorExporter` refuses a checkpoint whose labels do not match `dataset_class_set` before its weights are loaded,
+  since its export could not be loaded with these settings either.
+- `is_pickle_allowed` of `weights` lets `detr` read a checkpoint without safetensors weights from its pickle.
 - Depends on inference-engine 0.3.0, model-downloader 0.4.0 and model-loader 0.1.0.
 - **Breaking:** checkpoints of every backend are exported by `object_detection.DetectorExporter`, which replaces
   `backends.detr.export.DetrExporter`: `DetrExporter().export(...)` is `DetectorExporter().export(...)` with the same
-  arguments. A backend says what is exported in `DetectorParameters.onnx_source`. Existing exports load unchanged.
+  arguments. Existing exports load unchanged.
 - **Breaking:** `backends.detr.graph.DetrGraph` is `backends.detr.module.DetrModule`, and the `graph` argument of the
   detectors is `model`.
 - **Breaking:** what was called a label set is a class set, since it holds classes. The names and values of the
@@ -30,7 +52,60 @@ the API.
 | `label_set` in the written JSON | `class_set` |
 | `object_detection.labels` | `object_detection.classes` |
 
+- **Breaking:** modules have moved. Names imported from `object_detection` itself, settings, presets and exports are
+  unchanged:
+
+| Old | New |
+| --- | --- |
+| `object_detection.settings.DetectorSettings` | `object_detection.settings.detector.DetectorSettings` |
+| `object_detection.post_processing`, `object_detection.presets` | `object_detection.settings.post_processing`, `object_detection.settings.presets` |
+| `object_detection.config` | `object_detection.settings.config_file` |
+| `object_detection.detector`, `object_detection.weights` | `object_detection.backends.detector`, `object_detection.backends.weights` |
+| `object_detection.backends.yolox`, `object_detection.backends.rtmdet` | `object_detection.backends.onnx_file.yolox`, `object_detection.backends.onnx_file.rtmdet` |
+| `object_detection.runtimes.onnx` | `object_detection.backends.onnx_file` |
+| `object_detection.result` | `object_detection.results` |
+| `object_detection.backends.detr.weights.tables` | `object_detection.backends.detr.weights` |
+
+### Added
+
+- `ObjectDetector.device`, where the detector prepares images: `detect_tensors` takes tensors there without copying them
+  first.
+
 ### Removed
+
+- **Breaking:** settings hold values and load nothing. What a backend needs of them is checked when the detector is
+  loaded, still before anything is downloaded, instead of when the settings are built:
+
+| Old | New |
+| --- | --- |
+| `settings.build(model_downloader)` | `DetectorLoader.load(settings, model_downloader)` |
+| `DetectionConfig.build()` | `DetectorLoader.load(config.detector, config.model_downloader)` |
+| `DetectionConfig.build_visualizer()` | `config.visualizer.build()` |
+| `box_format` of `DetectionResult`, `DetectionBatch`, `DetectionTensors` and `PackedDetectionTensors` | `boxes.box_format` |
+| `DetectorSettings.is_catalog_weights` | `settings.weights.name in DETECTION_WEIGHTS` |
+| `DetectorSettings.backend_parameters` | `DataclassInitializer.build(DetrParameters, settings.parameters)`, or `from_settings(settings)` of `OnnxParameters`, `YoloxParameters` or `UltralyticsParameters` |
+| `DetectorParameters`, `DetectorBackend.parameters_type` | `DetectorBackend.detector_class` |
+| `RtmdetParameters` | `OnnxParameters`, which it added nothing to |
+| `DetrParameters`, `OnnxParameters`, `YoloxParameters`, `UltralyticsParameters` from the package of their backend | from its `parameters` module |
+
+- **Breaking:** `ObjectDetector.__init__` takes `class_set` and `device` after the settings, in place of an overridden
+  property `class_set`.
+- **Breaking:** names of other packages are imported from there: `Device`, `Precision`, `RuntimeKind`,
+  `OnnxAccelerator`, `OnnxExecutionProvider`, `OnnxRuntimeOptions`, `TensorRTOptions`, `CudaOptions`, `CoreMLOptions`,
+  `TritonModelConfig` and `TritonProtocol` from `inference_engine`, `ImageInput` from `image_container` and `ImageSize`
+  from `image_size`.
+- **Breaking:** `DetrDetector.label_columns`, and the query indices `DetrQueryDecoder.decode` returned next to the
+  detections, which no detector gave to its caller.
+- **Breaking:** types inside `object_detection.backends` that only named values or carried them:
+
+| Old | New |
+| --- | --- |
+| `detr.checkpoint.DetrCheckpointConfig` | `DetrFamily.check_configuration`, `model_class` and `is_softmax_scored`, and `DetrLabelColumns.from_configuration` |
+| `detr.checkpoint.DetrLabelColumns` | `detr.label_columns.DetrLabelColumns` |
+| `detr.class_scoring.DetrClassScoring` | `is_softmax_scored` of `DetrDetector` and `DetrQueryDecoder` |
+| `DetrFamily.model_type` | `DetrFamily.model_class.config_class.model_type` |
+| `detr.tensor_name.DetrTensorName` | `PIXEL_VALUES`, `LOGITS` and `PRED_BOXES` of `DetrModule` |
+| `rtmdet.output_name.RtmdetOutputName` | `BOXES` and `LABELS` of `RtmdetDetector` |
 
 - **Breaking:** what ModelDownloader and ModelLoader provide in place of `object_detection.backends.detr`:
 
@@ -38,10 +113,10 @@ the API.
 | --- | --- |
 | `weights.DetrWeightsPublisher` | `model_downloader.TransformersPublisher`, whose `weights` takes the files as one tuple |
 | `weights.checkpoint_file.DetrCheckpointFile` | `model_downloader.TransformersFile`, with `PROCESSOR` as `IMAGE_PROCESSOR` |
-| `checkpoint.DetrCheckpointSource.resolve(settings, parameters, model_downloader)` | `model_downloader.locate(DETECTION_WEIGHTS, settings.weights, licensing=settings.weights_license, revision=parameters.revision)` |
-| `DetrCheckpointSource.keywords`, `use_assessment` | `keywords` and `assessment` of the `model_downloader.TransformersLocation` it returns |
+| `checkpoint.DetrCheckpointSource.resolve(settings, parameters, model_downloader)` | `model_downloader.locate(DETECTION_WEIGHTS, settings.weights)` |
+| `DetrCheckpointSource.keywords`, `use_assessment` | `keywords` and `license` of the `model_downloader.TransformersLocation` it returns |
 | `DetrCheckpointSource.location`, `config_values()`, `load_processor()` | `location`, `load_configuration()` and `load_image_processor()` of `TransformersLoader(location.keywords)` |
-| `DetrCheckpointSource.load_model()` | `TransformersLoader.load_model(checkpoint.model_class())`, with the `DetrCheckpointConfig` of the checkpoint |
+| `DetrCheckpointSource.load_model()` | `TransformersLoader.load_model(family.model_class)`, with the `DetrFamily` of the checkpoint |
 
 ## [0.3.0] - 2026-12-27
 

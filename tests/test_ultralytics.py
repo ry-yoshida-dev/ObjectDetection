@@ -11,8 +11,9 @@ from typing import ClassVar
 import numpy as np
 import pytest
 import torch
+from inference_engine import Device, OnnxAccelerator, OnnxRuntimeOptions, Precision, RuntimeKind, RuntimeSettings
 from license_kit import IntendedUse, License, Obligation, UseAssessment, UsePolicy
-from model_downloader import ModelDownloader
+from model_downloader import ModelDownloader, WeightsSettings
 from object_detection_format import Coco80Class
 from PIL import Image
 
@@ -23,17 +24,13 @@ from object_detection import (
     DatasetClassSet,
     DetectionBatch,
     DetectorBackend,
+    DetectorLoader,
     DetectorSettings,
-    Device,
     ObjectDetector,
-    OnnxAccelerator,
-    OnnxRuntimeOptions,
     PostProcessing,
-    Precision,
-    RuntimeKind,
 )
-from object_detection.backends.ultralytics import UltralyticsParameters
 from object_detection.backends.ultralytics.library import UltralyticsLibrary
+from object_detection.backends.ultralytics.parameters import UltralyticsParameters
 
 type Row = tuple[tuple[float, float, float, float], float, int]
 """Box as (x1, y1, x2, y2), confidence and class index the stub finds."""
@@ -103,12 +100,10 @@ def settings(weights: Path) -> DetectorSettings:
     return DetectorSettings(
         backend=DetectorBackend.ULTRALYTICS,
         parameters={"input_width": 640, "input_height": 384, "nms_iou_threshold": 0.6},
-        weights=str(weights),
+        weights=WeightsSettings(name=str(weights)),
         dataset_class_set=DatasetClassSet.COCO80,
-        runtime=RuntimeKind.ONNX,
-        device=Device.CPU,
-        batch_size=2,
         post_processing=PostProcessing(confidence_threshold=0.3, max_detections=2, class_names=("car", "person")),
+        execution=RuntimeSettings(runtime=RuntimeKind.ONNX, device=Device.CPU, batch_size=2),
     )
 
 
@@ -120,7 +115,7 @@ def test_detections_and_arguments(monkeypatch: pytest.MonkeyPatch, weights: Path
         [((5.0, 5.0, 6.0, 7.0), 0.25, 0)],
     ]
     monkeypatch.setattr(StubYolo, "rows", rows)
-    detector: ObjectDetector = settings(weights).build()
+    detector: ObjectDetector = DetectorLoader.load(settings(weights))
     batch: DetectionBatch = detector.detect_images([Image.new("RGB", (64, 48))] * 3)
     assert StubYolo.loaded == [weights]
     assert [len(result) for result in batch] == [2, 0, 1]
@@ -149,7 +144,7 @@ def test_the_library_gets_the_same_pixels_from_tensors(monkeypatch: pytest.Monke
     pixels: np.ndarray[tuple[int, ...], np.dtype[np.uint8]] = np.random.default_rng(0).integers(
         0, 256, (12, 20, 3), dtype=np.uint8
     )
-    detector: ObjectDetector = settings(weights).build()
+    detector: ObjectDetector = DetectorLoader.load(settings(weights))
     assert not detector.detect_tensors([torch.from_numpy(pixels).permute(2, 0, 1)]).is_valid.any()
     detector.detect_images([Image.fromarray(pixels)])
     for source in StubYolo.sources:
@@ -163,14 +158,14 @@ def test_classes_of_the_model_are_checked_or_taken(monkeypatch: pytest.MonkeyPat
     own: DetectorSettings = dataclasses.replace(of_dataset, dataset_class_set=None, post_processing=PostProcessing())
     darknet_names: dict[int, str] = {**StubYolo.names, 3: "motorbike"}
     monkeypatch.setattr(StubYolo, "names", darknet_names)
-    assert of_dataset.build().class_set == Coco80Class
+    assert DetectorLoader.load(of_dataset).class_set == Coco80Class
     monkeypatch.setattr(StubYolo, "names", {**darknet_names, 0: "bicycle", 1: "person"})
     with pytest.raises(ValueError, match="0: bicycle"):
-        of_dataset.build()
+        DetectorLoader.load(of_dataset)
     monkeypatch.setattr(StubYolo, "names", {0: "helmet", 1: "vest"})
     with pytest.raises(ValueError, match="the 2 classes of the model are not the 80"):
-        of_dataset.build()
-    classes: object = own.build().class_set
+        DetectorLoader.load(of_dataset)
+    classes: object = DetectorLoader.load(own).class_set
     assert isinstance(classes, CustomClasses)
     assert classes.labels() == ("helmet", "vest")
 
@@ -179,11 +174,11 @@ def test_classes_of_the_model_are_checked_or_taken(monkeypatch: pytest.MonkeyPat
 def test_models_of_other_tasks_are_refused(monkeypatch: pytest.MonkeyPatch, weights: Path) -> None:
     monkeypatch.setattr(StubYolo, "task", "segment")
     with pytest.raises(ValueError, match="task segment"):
-        settings(weights).build()
+        DetectorLoader.load(settings(weights))
 
 
 def test_no_usage_data_is_sent(events: SimpleNamespace, weights: Path) -> None:
-    settings(weights).build()
+    DetectorLoader.load(settings(weights))
     assert events.enabled is False
 
 
@@ -226,10 +221,10 @@ def test_the_library_is_imported_with_its_side_effects_off(tmp_path: Path) -> No
 def test_only_building_this_backend_needs_the_library(monkeypatch: pytest.MonkeyPatch, weights: Path) -> None:
     monkeypatch.setitem(sys.modules, "ultralytics", None)
     checked: DetectorSettings = settings(weights)
-    assert isinstance(DETECTOR_PRESETS.load("ultralytics/yolo26n_coco").backend_parameters, UltralyticsParameters)
+    UltralyticsParameters.from_settings(DETECTOR_PRESETS.load("ultralytics/yolo26n_coco"))
     assert "yolo26n" in DETECTION_WEIGHTS
     with pytest.raises(ModuleNotFoundError, match=r"object-detection\[ultralytics\]"):
-        checked.build()
+        DetectorLoader.load(checked)
 
 
 def test_the_package_works_without_the_library() -> None:
@@ -238,8 +233,8 @@ def test_the_package_works_without_the_library() -> None:
         + "sys.modules['ultralytics'] = None\n"
         + "import object_detection\n"
         + "import object_detection.backends.detr.detector\n"
-        + "import object_detection.backends.rtmdet.detector\n"
-        + "import object_detection.backends.yolox.detector\n"
+        + "import object_detection.backends.onnx_file.rtmdet.detector\n"
+        + "import object_detection.backends.onnx_file.yolox.detector\n"
         + "for name in object_detection.DETECTOR_PRESETS.names(): object_detection.DETECTOR_PRESETS.load(name)\n"
     )
     subprocess.run([sys.executable, "-c", script], check=True)
@@ -248,16 +243,44 @@ def test_the_package_works_without_the_library() -> None:
 def test_settings_the_library_would_not_follow_are_refused(weights: Path) -> None:
     exported: DetectorSettings = settings(weights)
     with pytest.raises(ValueError, match="set runtime to onnx or pytorch"):
-        dataclasses.replace(exported, runtime=RuntimeKind.TRITON)
+        UltralyticsParameters.from_settings(
+            dataclasses.replace(exported, execution=dataclasses.replace(exported.execution, runtime=RuntimeKind.TRITON))
+        )
     with pytest.raises(ValueError, match=r"needs a \.pt file"):
-        dataclasses.replace(exported, runtime=RuntimeKind.PYTORCH)
+        UltralyticsParameters.from_settings(
+            dataclasses.replace(
+                exported, execution=dataclasses.replace(exported.execution, runtime=RuntimeKind.PYTORCH)
+            )
+        )
     with pytest.raises(ValueError, match="onnx_runtime"):
-        dataclasses.replace(exported, onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU))
+        UltralyticsParameters.from_settings(
+            dataclasses.replace(
+                exported,
+                execution=dataclasses.replace(
+                    exported.execution, onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU)
+                ),
+            )
+        )
     with pytest.raises(ValueError, match="yolo26n is an ONNX file"):
-        dataclasses.replace(DETECTOR_PRESETS.load("ultralytics/yolo26n_coco"), runtime=RuntimeKind.PYTORCH)
-    checkpoint: DetectorSettings = dataclasses.replace(exported, weights="best.pt", runtime=RuntimeKind.PYTORCH)
+        UltralyticsParameters.from_settings(
+            dataclasses.replace(
+                DETECTOR_PRESETS.load("ultralytics/yolo26n_coco"),
+                execution=dataclasses.replace(
+                    DETECTOR_PRESETS.load("ultralytics/yolo26n_coco").execution, runtime=RuntimeKind.PYTORCH
+                ),
+            )
+        )
+    checkpoint: DetectorSettings = dataclasses.replace(
+        exported,
+        weights=WeightsSettings(name="best.pt"),
+        execution=dataclasses.replace(exported.execution, runtime=RuntimeKind.PYTORCH),
+    )
     with pytest.raises(ValueError, match="float32 or float16"):
-        dataclasses.replace(checkpoint, precision=Precision.BFLOAT16)
+        UltralyticsParameters.from_settings(
+            dataclasses.replace(
+                checkpoint, execution=dataclasses.replace(checkpoint.execution, precision=Precision.BFLOAT16)
+            )
+        )
     with pytest.raises(ValueError, match="multiples of 32"):
         UltralyticsParameters(input_width=100)
     with pytest.raises(ValueError, match="nms_iou_threshold"):
@@ -278,8 +301,9 @@ def test_a_use_policy_sees_the_agpl() -> None:
         use_policy=UsePolicy(intended_use=offered, is_unspecified_accepted=True)
     )
     assert DETECTION_WEIGHTS.get("yolo26n").weights_license is License.AGPL_3_0_ONLY
-    assessment: UseAssessment | None = downloader.assess(DETECTION_WEIGHTS, "yolo26n")
-    assert assessment is not None
+    assessment: UseAssessment = UseAssessment.of(
+        downloader.check_use(DETECTION_WEIGHTS, WeightsSettings(name="yolo26n")), offered
+    )
     obligations: set[Obligation] = {
         requirement.obligation for requirement in assessment.requirements if requirement.license.short_title == "AGPLv3"
     }

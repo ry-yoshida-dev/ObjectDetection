@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import ClassVar, override
 
 import torch
+from dataclass_initializer import DataclassInitializer
 from inference_engine import OnnxCheckpointSource, OnnxModelSource, RuntimeKind
 from model_downloader import ModelDownloader, TransformersLocation
 from model_loader.transformers import TransformersLoader
@@ -13,15 +14,13 @@ from PIL import Image
 from transformers import PreTrainedModel
 from transformers.image_processing_utils import BaseImageProcessor
 
-from .....settings import DetectorSettings
-from .....weights import DETECTION_WEIGHTS
-from ...checkpoint import DetrCheckpointConfig
+from .....settings.detector import DetectorSettings
+from ....weights import DETECTION_WEIGHTS
 from ...family import DetrFamily
+from ...label_columns import DetrLabelColumns
 from ...module import DetrModule
 from ...parameters import DetrParameters
-from ...tensor_name import DetrTensorName
 from ..manifest import DetrExportManifest
-from .image_axis import DetrImageAxis
 
 
 @dataclass(frozen=True, kw_only=True, eq=False)
@@ -43,7 +42,7 @@ class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
     family : DetrFamily
         Family of the checkpoint.
     source_weights : str
-        ``weights`` of the settings that name the checkpoint.
+        ``weights.name`` of the settings that name the checkpoint.
     processor : BaseImageProcessor
         Image processor of the checkpoint.
     model : PreTrainedModel
@@ -69,18 +68,14 @@ class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
     model: PreTrainedModel
 
     @classmethod
-    def load(
-        cls, settings: DetectorSettings, parameters: DetrParameters, model_downloader: ModelDownloader
-    ) -> DetrOnnxSource:
+    def load(cls, settings: DetectorSettings, model_downloader: ModelDownloader) -> DetrOnnxSource:
         """
         Load the checkpoint ``settings.weights`` names.
 
         Parameters
         ----------
         settings : DetectorSettings
-            Weights and their license.
-        parameters : DetrParameters
-            Family and revision of the weights.
+            Settings with ``backend: detr``.
         model_downloader : ModelDownloader
             Downloader with its Hub settings and use policy.
 
@@ -94,27 +89,25 @@ class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         ValueError
-            If the family cannot be exported or the checkpoint belongs to another family.
+            If the parameters are invalid, the family cannot be exported, the checkpoint belongs to another family, or
+            its labels do not match ``dataset_class_set``, so that the export could not be loaded either.
         """
+        parameters: DetrParameters = DataclassInitializer.build(DetrParameters, settings.parameters)
         if parameters.family not in cls.EXPORTABLE_FAMILIES:
             raise ValueError(
                 f"{parameters.family} detectors cannot be exported to ONNX. "
                 + f"exportable: {sorted(family.value for family in cls.EXPORTABLE_FAMILIES)}"
             )
-        location: TransformersLocation = model_downloader.locate(
-            DETECTION_WEIGHTS,
-            settings.weights,
-            licensing=settings.weights_license,
-            revision=parameters.revision,
-        )
-        loader: TransformersLoader = TransformersLoader(location.keywords)
-        checkpoint: DetrCheckpointConfig = DetrCheckpointConfig.read(loader)
-        checkpoint.validate(parameters.family)
+        location: TransformersLocation = model_downloader.locate(DETECTION_WEIGHTS, settings.weights)
+        loader: TransformersLoader = TransformersLoader(location.keywords, is_pickle_allowed=location.is_pickle_allowed)
+        configuration: Mapping[str, object] = loader.load_configuration()
+        parameters.family.check_configuration(configuration)
+        DetrLabelColumns.from_configuration(configuration, settings.dataset_class_set)
         return cls(
             family=parameters.family,
-            source_weights=settings.weights,
+            source_weights=settings.weights.name,
             processor=loader.load_image_processor(),
-            model=loader.load_model(checkpoint.model_class()),
+            model=loader.load_model(parameters.family.model_class),
         )
 
     @override
@@ -129,14 +122,13 @@ class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
         """
         probes: list[torch.Tensor] = [self._pixels(size, 1) for size in self.PROBE_IMAGE_SIZES]
         is_fixed_size: bool = len({tuple(probe.shape) for probe in probes}) == 1
-        axes: list[DetrImageAxis] = [DetrImageAxis.BATCH] if is_fixed_size else list(DetrImageAxis)
-        (input_name,) = DetrModule.INPUT_NAMES
+        axes: dict[int, str] = {0: "batch"} if is_fixed_size else {0: "batch", 2: "height", 3: "width"}
         return {
             self.DETECTOR_ROLE: OnnxModelSource(
                 module=DetrModule(self.model.float().cpu()),
-                example_inputs={input_name: self._pixels(self.PROBE_IMAGE_SIZES[0], self.BATCH_SIZE)},
+                example_inputs={DetrModule.PIXEL_VALUES: self._pixels(self.PROBE_IMAGE_SIZES[0], self.BATCH_SIZE)},
                 output_names=DetrModule.OUTPUT_NAMES,
-                dynamic_axes={input_name: {axis.value: axis.name.lower() for axis in axes}},
+                dynamic_axes={DetrModule.PIXEL_VALUES: axes},
             )
         }
 
@@ -184,6 +176,6 @@ class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
     def _pixels(self, size: tuple[int, int], count: int) -> torch.Tensor:
         images: list[Image.Image] = [Image.new("RGB", size) for _ in range(count)]
         pixel_values: torch.Tensor = self.processor(images=images, return_tensors="pt", device=None)[
-            DetrTensorName.PIXEL_VALUES
+            DetrModule.PIXEL_VALUES
         ]
         return pixel_values

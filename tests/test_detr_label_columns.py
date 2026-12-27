@@ -4,12 +4,8 @@ from array_type import Int64Array
 from conftest import load_id2label
 from object_detection_format import Coco80Class
 
-from object_detection import (
-    CustomClass,
-    CustomClasses,
-    DatasetClassSet,
-)
-from object_detection.backends.detr.checkpoint import DetrLabelColumns
+from object_detection import CustomClass, CustomClasses, DatasetClassSet
+from object_detection.backends.detr.label_columns import DetrLabelColumns
 
 COCO_UNUSED_IDS: list[int] = [12, 26, 29, 30, 45, 66, 68, 69, 71, 83]
 COCO_BY_CATEGORY_ID: list[int] = [

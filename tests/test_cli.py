@@ -10,22 +10,16 @@ from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
 from hugging_face_account import HubSettings
 from image_size import ImageSize
-from model_downloader import ModelDownloader
+from inference_engine import RuntimeKind
+from license_kit import UNDECLARED_LICENSE
+from model_downloader import ModelDownloader, WeightsSettings
 from object_detection_format import Coco80Class
 from PIL import Image
 
-from object_detection import (
-    ClassSet,
-    DatasetClassSet,
-    DetectorSettings,
-    ObjectDetector,
-    PostProcessing,
-    RuntimeKind,
-)
-from object_detection.backends.detr import DetrFamily, DetrParameters
-from object_detection.backends.yolox import YoloxParameters
+from object_detection import DatasetClassSet, DetectorLoader, DetectorSettings, ObjectDetector, PostProcessing
+from object_detection.backends.onnx_file.yolox.parameters import YoloxParameters
 from object_detection.cli import DetectCommand
-from object_detection.result.tensors import DetectionTensors
+from object_detection.results.tensors import DetectionTensors
 
 
 class StubDetector(ObjectDetector):
@@ -38,8 +32,8 @@ class StubDetector(ObjectDetector):
     received_downloaders: ClassVar[list[ModelDownloader | None]] = []
 
     @property
-    def class_set(self) -> ClassSet:
-        return Coco80Class
+    def device(self) -> torch.device:
+        return torch.device("cpu")
 
     def _detect_mini_batch(
         self,
@@ -65,15 +59,15 @@ class StubDetector(ObjectDetector):
 
 
 @pytest.fixture(autouse=True)
-def stub_build(monkeypatch: pytest.MonkeyPatch) -> None:
-    def build(settings: DetectorSettings, model_downloader: ModelDownloader | None = None) -> ObjectDetector:
+def stub_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    def load(settings: DetectorSettings, model_downloader: ModelDownloader | None = None) -> ObjectDetector:
         StubDetector.received_settings.append(settings)
         StubDetector.received_downloaders.append(model_downloader)
-        return StubDetector(settings)
+        return StubDetector(settings=settings, class_set=Coco80Class, license=UNDECLARED_LICENSE)
 
     StubDetector.received_settings.clear()
     StubDetector.received_downloaders.clear()
-    monkeypatch.setattr(DetectorSettings, "build", build)
+    monkeypatch.setattr(DetectorLoader, "load", load)
 
 
 def write_images(directory: Path, names: Iterable[str]) -> None:
@@ -182,7 +176,8 @@ def test_overrides_reach_the_settings(tmp_path: Path) -> None:
         "detr",
         "--parameters",
         "family=d_fine",
-        "revision=v1",
+        "--revision",
+        "v1",
         "--dataset-class-set",
         "objects365",
         "--classes",
@@ -202,13 +197,13 @@ def test_overrides_reach_the_settings(tmp_path: Path) -> None:
         tmp_path / "out",
     )
     settings: DetectorSettings = StubDetector.received_settings[0]
-    assert settings.weights == "my/model"
-    assert settings.backend_parameters == DetrParameters(family=DetrFamily.D_FINE, revision="v1")
+    assert settings.weights == WeightsSettings(name="my/model", revision="v1")
+    assert settings.parameters == {"family": "d_fine"}
     assert settings.dataset_class_set is DatasetClassSet.OBJECTS365
     assert settings.post_processing == PostProcessing(
         confidence_threshold=0.25, max_detections=7, class_names=("Person", "Car")
     )
-    assert settings.batch_size == 3
+    assert settings.execution.batch_size == 3
 
 
 def test_onnx_files_are_named_with_their_runtime(tmp_path: Path) -> None:
@@ -229,8 +224,8 @@ def test_onnx_files_are_named_with_their_runtime(tmp_path: Path) -> None:
         tmp_path / "out",
     )
     (settings,) = StubDetector.received_settings
-    assert settings.runtime is RuntimeKind.ONNX
-    assert settings.backend_parameters == YoloxParameters(
+    assert settings.execution.runtime is RuntimeKind.ONNX
+    assert YoloxParameters.from_settings(settings) == YoloxParameters(
         input_width=640, input_height=384, class_names=("helmet", "vest")
     )
 
@@ -241,12 +236,10 @@ def test_onnx_files_are_named_with_their_runtime(tmp_path: Path) -> None:
         ("--preset", "detr/d_fine/medium_coco"),
         ("--preset", "detr/d_fine/medium_coco", "--weights", "a/b", "--backend", "detr"),
         ("--weights", "a/b"),
-        ("--weights", "a/b", "--backend", "detr"),
-        ("--weights", "a/b", "--backend", "detr", "--parameters", "family=unknown"),
         ("--preset", "detr/d_fine/medium_coco", "--parameters", "family=detr"),
         ("--preset", "detr/d_fine/medium_coco", "--backend", "detr"),
         ("--preset", "yolox/nano_coco", "--runtime", "onnx"),
-        ("--weights", "yolox-nano", "--backend", "yolox", "--dataset-class-set", "coco80"),
+        ("--preset", "detr/d_fine/medium_coco", "--revision", "main"),
         ("--preset", "detr/d_fine/gigantic"),
         ("--preset", "detr/d_fine/medium_coco", "--batch-size", "0"),
         ("--preset", "detr/d_fine/medium_coco", "--nms-iou-threshold", "1.5"),
@@ -265,6 +258,26 @@ def test_invalid_arguments_exit_before_loading(tmp_path: Path, arguments: tuple[
     with pytest.raises(SystemExit):
         run(tmp_path / "a.png", *arguments, *output_arguments)
     assert StubDetector.received_settings == []
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ("--weights", "a/b", "--backend", "detr"),
+        ("--weights", "a/b", "--backend", "detr", "--parameters", "family=unknown"),
+        ("--weights", "yolox-nano", "--backend", "yolox", "--dataset-class-set", "coco80"),
+        ("--weights", "missing.onnx", "--backend", "yolox", "--dataset-class-set", "coco80", "--runtime", "onnx")
+        + ("--parameters", "input_width=64", "input_height=64"),
+    ],
+)
+def test_weights_that_cannot_be_loaded_exit_before_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arguments: tuple[str, ...]
+) -> None:
+    monkeypatch.undo()
+    write_images(tmp_path, ["a.png"])
+    with pytest.raises(SystemExit):
+        run(tmp_path / "a.png", *arguments, "--output-directory", tmp_path / "out")
+    assert not (tmp_path / "out").exists()
 
 
 def test_repeated_output_names_are_rejected(tmp_path: Path) -> None:

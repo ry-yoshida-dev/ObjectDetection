@@ -1,17 +1,19 @@
 from pathlib import Path
 
-from inference_engine import ExportManifest, OnnxCheckpointSource, OnnxExportSettings
+from inference_engine import ExportManifest, OnnxExportSettings
 from model_downloader import ModelDownloader
 
-from ...settings import DetectorSettings
+from ...backends import DetectorBackend
+from ...backends.detr.export.onnx import DetrOnnxSource
+from ...settings.detector import DetectorSettings
 
 
 class DetectorExporter:
     """
-    Exports the checkpoint of any backend that has one to ONNX, for ONNX Runtime or a Triton server.
+    Exports a checkpoint to ONNX, for ONNX Runtime or a Triton server. Only the ``detr`` backend has checkpoints to
+    export.
 
-    The settings then name the export directory as ``weights``, with ``runtime`` ``ONNX`` or ``TRITON``. What is
-    exported comes from ``DetectorParameters.onnx_source`` of the backend.
+    The settings then name the export directory as ``weights.name``, with ``runtime`` ``ONNX`` or ``TRITON``.
     """
 
     def export(
@@ -48,12 +50,14 @@ class DetectorExporter:
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         ValueError
-            If ``settings.runtime`` is not ``PYTORCH``, the backend or its model cannot be exported, the checkpoint
-            contradicts the settings, or the Triton model name is not a valid directory name.
+            If ``settings.execution.runtime`` is not ``PYTORCH``, the backend or its model cannot be exported, the
+            checkpoint contradicts the settings, or the Triton model name is not a valid directory name.
         """
-        settings.check_exportable()
-        source: OnnxCheckpointSource[ExportManifest] = settings.backend_parameters.onnx_source(
+        settings.execution.check_exportable()
+        if settings.backend is not DetectorBackend.DETR:
+            raise ValueError(f"backend {settings.backend} cannot be exported to ONNX.")
+        source: DetrOnnxSource = DetrOnnxSource.load(
             settings, ModelDownloader() if model_downloader is None else model_downloader
         )
         targets: OnnxExportSettings = OnnxExportSettings() if export_settings is None else export_settings
-        return targets.exporter(directory, settings.weights).export_checkpoint(source)
+        return targets.exporter(directory, settings.weights.name).export_checkpoint(source)

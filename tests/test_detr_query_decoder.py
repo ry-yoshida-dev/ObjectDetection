@@ -11,15 +11,10 @@ from image_size import ImageSize
 from object_detection_format import Coco80Class
 from transformers import DetrImageProcessor, RTDetrImageProcessor
 
-from object_detection import (
-    DatasetClassSet,
-    DetectionBatch,
-    PostProcessing,
-)
-from object_detection.backends.detr.checkpoint import DetrLabelColumns
-from object_detection.backends.detr.class_scoring import DetrClassScoring
+from object_detection import DatasetClassSet, DetectionBatch, PostProcessing
+from object_detection.backends.detr.label_columns import DetrLabelColumns
 from object_detection.backends.detr.query_decoder import DetrQueryDecoder
-from object_detection.result.tensors import DetectionTensors
+from object_detection.results.tensors import DetectionTensors
 
 IMAGE_SIZES: list[ImageSize] = [ImageSize(width=640, height=480), ImageSize(width=300, height=500)]
 QUERY_COUNT: int = 30
@@ -47,10 +42,10 @@ def target_sizes() -> list[tuple[int, int]]:
 
 def test_sigmoid_decoding_matches_the_reference_post_processing() -> None:
     logits, boxes = random_outputs(80)
-    decoder: DetrQueryDecoder = DetrQueryDecoder(DetrClassScoring.SIGMOID, contiguous_columns())
+    decoder: DetrQueryDecoder = DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
     results: DetectionBatch = decoder.decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0, max_detections=QUERY_COUNT), None
-    )[0].to_batch()
+    ).to_batch()
     references: list[dict[str, torch.Tensor]] = cast(
         "list[dict[str, torch.Tensor]]",
         RTDetrImageProcessor().post_process_object_detection(
@@ -73,10 +68,10 @@ def test_softmax_decoding_matches_the_reference_post_processing_by_category_id()
         np.flatnonzero(label_columns.column_indices == DetrLabelColumns.PLACEHOLDER)
     )
     logits[..., placeholder_columns] = -100.0
-    decoder: DetrQueryDecoder = DetrQueryDecoder(DetrClassScoring.SOFTMAX_WITH_NO_OBJECT, label_columns)
+    decoder: DetrQueryDecoder = DetrQueryDecoder(label_columns, is_softmax_scored=True)
     results: DetectionBatch = decoder.decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0, max_detections=QUERY_COUNT), None
-    )[0].to_batch()
+    ).to_batch()
     references: list[dict[str, torch.Tensor]] = cast(
         "list[dict[str, torch.Tensor]]",
         DetrImageProcessor().post_process_object_detection(
@@ -94,10 +89,8 @@ def test_placeholder_columns_never_become_detections() -> None:
     logits, boxes = random_outputs(91)
     logits[..., 0] = 50.0
     logits[..., 12] = 50.0
-    decoder: DetrQueryDecoder = DetrQueryDecoder(DetrClassScoring.SIGMOID, label_columns)
-    for result in decoder.decode(logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0), None)[
-        0
-    ].to_batch():
+    decoder: DetrQueryDecoder = DetrQueryDecoder(label_columns, is_softmax_scored=False)
+    for result in decoder.decode(logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0), None).to_batch():
         assert len(result) == 100
         assert result.category_ids.min() >= 1
         assert 12 not in result.category_ids.tolist()
@@ -105,12 +98,12 @@ def test_placeholder_columns_never_become_detections() -> None:
 
 def test_class_filter_ranks_only_the_requested_classes() -> None:
     logits, boxes = random_outputs(80)
-    decoder: DetrQueryDecoder = DetrQueryDecoder(DetrClassScoring.SIGMOID, contiguous_columns())
+    decoder: DetrQueryDecoder = DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
     post_processing: PostProcessing = PostProcessing(confidence_threshold=0.0, max_detections=5)
-    every_class: DetectionBatch = decoder.decode(logits, boxes, IMAGE_SIZES, post_processing, None)[0].to_batch()
+    every_class: DetectionBatch = decoder.decode(logits, boxes, IMAGE_SIZES, post_processing, None).to_batch()
     people: DetectionBatch = decoder.decode(
         logits, boxes, IMAGE_SIZES, post_processing, Coco80Class.indices_of(["person"])
-    )[0].to_batch()
+    ).to_batch()
     for result, unfiltered in zip(people, every_class, strict=True):
         assert result.class_names == ("person",) * 5
         expected: np.ndarray[tuple[int], np.dtype[np.float32]] = np.sort(
@@ -122,21 +115,17 @@ def test_class_filter_ranks_only_the_requested_classes() -> None:
 
 def test_threshold_and_maximum_number_of_detections() -> None:
     logits, boxes = random_outputs(80)
-    decoder: DetrQueryDecoder = DetrQueryDecoder(DetrClassScoring.SIGMOID, contiguous_columns())
-    for result in decoder.decode(logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.9), None)[
-        0
-    ].to_batch():
+    decoder: DetrQueryDecoder = DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
+    for result in decoder.decode(logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.9), None).to_batch():
         assert len(result) > 0
         assert result.confidences.min() >= 0.9
         assert np.all(np.diff(result.confidences) <= 0)
-    for result in decoder.decode(logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0), None)[
-        0
-    ].to_batch():
+    for result in decoder.decode(logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0), None).to_batch():
         assert len(result) == 100
 
 
 def test_shapes_are_checked() -> None:
-    decoder: DetrQueryDecoder = DetrQueryDecoder(DetrClassScoring.SOFTMAX_WITH_NO_OBJECT, category_id_columns())
+    decoder: DetrQueryDecoder = DetrQueryDecoder(category_id_columns(), is_softmax_scored=True)
     assert decoder.logit_count == 92
     logits, boxes = random_outputs(91)
     with pytest.raises(ValueError, match="logits must have shape"):
@@ -150,46 +139,36 @@ def test_shapes_are_checked() -> None:
 
 def test_tensor_decoding_keeps_fixed_shapes_on_the_device() -> None:
     logits, boxes = random_outputs(80)
-    decoder: DetrQueryDecoder = DetrQueryDecoder(DetrClassScoring.SIGMOID, contiguous_columns())
+    decoder: DetrQueryDecoder = DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
     tensors: DetectionTensors = decoder.decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.9, max_detections=20), None
-    )[0]
+    )
     assert tensors.boxes.value.shape == (2, 20, 4)
-    assert tensors.box_format is Box2DFormat.XYXY
+    assert tensors.boxes.box_format is Box2DFormat.XYXY
     assert tensors.device == logits.device
     assert bool((tensors.confidences[:, 1:] <= tensors.confidences[:, :-1]).all())
     assert torch.equal(tensors.is_valid, tensors.confidences >= 0.9)
 
 
 @pytest.mark.parametrize(
-    ("scoring", "label_columns", "logit_count"),
-    [
-        (DetrClassScoring.SIGMOID, contiguous_columns(), 80),
-        (DetrClassScoring.SOFTMAX_WITH_NO_OBJECT, category_id_columns(), 92),
-    ],
+    ("is_softmax_scored", "label_columns", "logit_count"),
+    [(False, contiguous_columns(), 80), (True, category_id_columns(), 92)],
 )
-def test_other_outputs_of_a_query_follow_its_detections(
-    scoring: DetrClassScoring, label_columns: DetrLabelColumns, logit_count: int
+def test_empty_boxes_are_ranked_but_are_no_detections(
+    is_softmax_scored: bool, label_columns: DetrLabelColumns, logit_count: int
 ) -> None:
     logits, boxes = random_outputs(logit_count)
-    # Queries of zero size and outside the image, whose rows are ranked but are no detections.
-    boxes[:, 3, 2:] = 0.0
-    boxes[:, 4, :2] = 5.0
-    # A second head predicts a vector per query, which here holds the query's normalized box.
-    detections, query_indices = DetrQueryDecoder(scoring, label_columns).decode(
-        logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.3, max_detections=QUERY_COUNT), None
+    # Every query but one has no size or is outside the image.
+    boxes[:, 1::2, 2:] = 0.0
+    boxes[:, 2::2, :2] = 5.0
+    detections: DetectionTensors = DetrQueryDecoder(label_columns, is_softmax_scored=is_softmax_scored).decode(
+        logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0, max_detections=QUERY_COUNT * 80), None
     )
-    candidates: torch.Tensor = boxes[torch.arange(len(IMAGE_SIZES))[:, None], query_indices]
-    rows: torch.Tensor = detections.valid_rows()
-    batch: DetectionBatch = detections.pack(rows).to_batch()
-    vectors: Float64Array = candidates.flatten(0, 1)[rows].double().numpy()
-    assert 0 < len(vectors) == len(batch.confidences) < query_indices.numel()
-    kept_queries: torch.Tensor = query_indices.flatten()[rows]
-    assert not bool(torch.isin(kept_queries, torch.tensor([3, 4])).any())
-    sizes: np.ndarray[tuple[int, ...], np.dtype[np.int64]] = np.array(
-        [[size.width, size.height] for size in IMAGE_SIZES]
-    )[batch.image_indices]
-    centers: Float64Array = vectors[:, :2] * sizes
-    extents: Float64Array = vectors[:, 2:] * sizes
-    expected: Float64Array = np.concatenate([centers - extents / 2, centers + extents / 2], axis=1)
-    np.testing.assert_allclose(batch.xyxy, np.clip(expected, 0, np.tile(sizes, 2)), rtol=1e-4, atol=1e-2)
+    batch: DetectionBatch = detections.to_batch()
+    assert 0 < len(batch.confidences) < detections.is_valid.numel()
+    for result, box in zip(batch, boxes[:, 0], strict=True):
+        center: Float64Array = box[:2].double().numpy()
+        half: Float64Array = box[2:].double().numpy() / 2
+        size: Float64Array = np.array([result.image_size.width, result.image_size.height], dtype=np.float64)
+        expected: Float64Array = np.concatenate([(center - half) * size, (center + half) * size])
+        np.testing.assert_allclose(result.xyxy, np.tile(expected, (len(result), 1)), rtol=1e-4, atol=1e-2)

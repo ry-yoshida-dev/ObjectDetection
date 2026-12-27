@@ -5,15 +5,10 @@ from importlib.util import find_spec
 
 import pytest
 from _pytest.mark import ParameterSet
+from inference_engine import Device
 from PIL import Image
 
-from object_detection import (
-    DETECTOR_PRESETS,
-    DetectionResult,
-    Device,
-    ObjectDetector,
-    PostProcessing,
-)
+from object_detection import DETECTOR_PRESETS, DetectionResult, DetectorLoader, ObjectDetector, PostProcessing
 
 # Two cats on a couch with two remotes, from the COCO 2017 validation set.
 IMAGE_URL: str = "http://images.cocodataset.org/val2017/000000039769.jpg"
@@ -40,7 +35,12 @@ def cats() -> Image.Image:
 @pytest.mark.pretrained
 @pytest.mark.parametrize("name", PRESETS)
 def test_real_checkpoints_find_the_cats_as_one_class(cats: Image.Image, name: str) -> None:
-    detector: ObjectDetector = dataclasses.replace(DETECTOR_PRESETS.load(name), device=Device.CPU).build()
+    detector: ObjectDetector = DetectorLoader.load(
+        dataclasses.replace(
+            DETECTOR_PRESETS.load(name),
+            execution=dataclasses.replace(DETECTOR_PRESETS.load(name).execution, device=Device.CPU),
+        )
+    )
     result: DetectionResult = detector.detect(cats)
     cat_ids: list[int] = result.select(result.rows_of_classes(["cat"])).category_ids.tolist()
     assert len(cat_ids) >= 2

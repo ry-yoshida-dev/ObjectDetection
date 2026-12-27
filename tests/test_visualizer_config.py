@@ -14,13 +14,7 @@ from image_drawing import (
 )
 from omegaconf import OmegaConf
 
-from object_detection import (
-    ColorMode,
-    DetectionStyle,
-    ReferenceLength,
-    ScaledLength,
-    VisualizerConfig,
-)
+from object_detection import ColorMode, DetectionStyle, ReferenceLength, ScaledLength, VisualizerConfig
 
 
 def test_default_section_builds_the_default_style() -> None:

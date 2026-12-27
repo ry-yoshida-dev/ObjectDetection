@@ -1,4 +1,11 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from transformers import PreTrainedConfig, PreTrainedModel
 
 
 class DetrFamily(StrEnum):
@@ -44,27 +51,87 @@ class DetrFamily(StrEnum):
     YOLOS = "yolos"
 
     @property
-    def model_type(self) -> str:
+    def model_class(self) -> type[PreTrainedModel]:
         """
-        ``model_type`` of the checkpoint configurations of the family.
+        The ``transformers`` class that loads the weights of the family, importing the models of this family only.
 
         Returns
         -------
-        str
-            Identifier in ``config.json``; the value of the member, except ``"dab-detr"``.
+        type[PreTrainedModel]
+            Object detection model of the family.
         """
         match self:
+            case DetrFamily.D_FINE:
+                from transformers import DFineForObjectDetection
+
+                return DFineForObjectDetection
+            case DetrFamily.RF_DETR:
+                from transformers import RfDetrForObjectDetection
+
+                return RfDetrForObjectDetection
+            case DetrFamily.RT_DETR:
+                from transformers import RTDetrForObjectDetection
+
+                return RTDetrForObjectDetection
+            case DetrFamily.RT_DETR_V2:
+                from transformers import RTDetrV2ForObjectDetection
+
+                return RTDetrV2ForObjectDetection
+            case DetrFamily.LW_DETR:
+                from transformers import LwDetrForObjectDetection
+
+                return LwDetrForObjectDetection
+            case DetrFamily.DETR:
+                from transformers import DetrForObjectDetection
+
+                return DetrForObjectDetection
+            case DetrFamily.DEFORMABLE_DETR:
+                from transformers import DeformableDetrForObjectDetection
+
+                return DeformableDetrForObjectDetection
+            case DetrFamily.CONDITIONAL_DETR:
+                from transformers import ConditionalDetrForObjectDetection
+
+                return ConditionalDetrForObjectDetection
             case DetrFamily.DAB_DETR:
-                return "dab-detr"
-            case (
-                DetrFamily.D_FINE
-                | DetrFamily.RF_DETR
-                | DetrFamily.RT_DETR
-                | DetrFamily.RT_DETR_V2
-                | DetrFamily.LW_DETR
-                | DetrFamily.DETR
-                | DetrFamily.DEFORMABLE_DETR
-                | DetrFamily.CONDITIONAL_DETR
-                | DetrFamily.YOLOS
-            ):
-                return self.value
+                from transformers import DabDetrForObjectDetection
+
+                return DabDetrForObjectDetection
+            case DetrFamily.YOLOS:
+                from transformers import YolosForObjectDetection
+
+                return YolosForObjectDetection
+
+    @property
+    def is_softmax_scored(self) -> bool:
+        """
+        Whether the classifier scores classes by a softmax with a trailing no-object class, not by a sigmoid each.
+
+        Returns
+        -------
+        bool
+            True for DETR and YOLOS.
+        """
+        return self in (DetrFamily.DETR, DetrFamily.YOLOS)
+
+    def check_configuration(self, configuration: Mapping[str, object]) -> None:
+        """
+        Reject a checkpoint this family cannot run, before its weights are loaded.
+
+        Parameters
+        ----------
+        configuration : Mapping[str, object]
+            The ``config.json`` of the checkpoint.
+
+        Raises
+        ------
+        ValueError
+            If the checkpoint is of another architecture, or was trained without the focal loss that sigmoid scores
+            need, for which there is no reference post-processing.
+        """
+        model_type: object = configuration.get("model_type")
+        config_class: type[PreTrainedConfig] | None = self.model_class.config_class
+        if config_class is None or model_type != config_class.model_type:
+            raise ValueError(f"the checkpoint has model_type {model_type!r}, which is not of the family {self}.")
+        if not self.is_softmax_scored and configuration.get("use_focal_loss") is False:
+            raise ValueError(f"{self} checkpoints trained without focal loss (use_focal_loss false) are unsupported.")

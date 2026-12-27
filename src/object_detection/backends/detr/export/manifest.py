@@ -16,8 +16,8 @@ class DetrExportManifest(ExportManifest):
     family : DetrFamily
         Family of the exported checkpoint.
     source_weights : str
-        ``weights`` of the settings the model was exported from: a catalog name, Hub repository or local directory,
-        whose licensing a loaded export is assessed against.
+        ``weights.name`` of the settings the model was exported from: a catalog name, Hub repository or local directory,
+        whose license is that of the export.
     runtime : RuntimeKind
         ``ONNX`` when the model is a file of the directory, ``TRITON`` when it is served by Triton.
     detector : str

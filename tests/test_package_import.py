@@ -1,10 +1,6 @@
 import subprocess
 import sys
 
-import image_size
-
-import object_detection
-
 HEAVY_MODULES: tuple[str, ...] = (
     "torch",
     "torchvision",
@@ -16,7 +12,7 @@ HEAVY_MODULES: tuple[str, ...] = (
     "image_drawing",
     "ultralytics",
     "object_detection.backends.detr.detector",
-    "object_detection.settings",
+    "object_detection.settings.detector",
 )
 
 
@@ -37,12 +33,24 @@ def test_package_import_loads_no_model_library() -> None:
     assert run(script) == ""
 
 
+def test_a_detector_loads_the_models_of_its_family_only() -> None:
+    script: str = (
+        "import sys\n"
+        + "import object_detection.backends.detr.detector\n"
+        + "from object_detection.backends.detr import DetrFamily\n"
+        + "DetrFamily.YOLOS.model_class\n"
+        + "print([name for name in ('yolos', 'd_fine', 'rf_detr', 'dab_detr')\n"
+        + "       if f'transformers.models.{name}.modeling_{name}' in sys.modules])\n"
+    )
+    assert run(script) == "['yolos']"
+
+
 def test_lazy_names_resolve_on_access() -> None:
     script: str = (
         "import object_detection\n"
-        + "print(object_detection.DetectorSettings.__name__, object_detection.Device.CPU.value)\n"
+        + "print(object_detection.DetectorSettings.__name__, object_detection.DetectorLoader.__name__)\n"
     )
-    assert run(script) == "DetectorSettings cpu"
+    assert run(script) == "DetectorSettings DetectorLoader"
 
 
 def test_visualization_names_resolve_on_access() -> None:
@@ -51,7 +59,3 @@ def test_visualization_names_resolve_on_access() -> None:
         + "print(object_detection.DetectionVisualizer.__name__, object_detection.ColorMode.BY_CLASS.value)\n"
     )
     assert run(script) == "DetectionVisualizer by_class"
-
-
-def test_image_size_is_the_shared_class() -> None:
-    assert object_detection.ImageSize is image_size.ImageSize

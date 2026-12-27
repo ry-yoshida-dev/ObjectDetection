@@ -15,7 +15,7 @@ Unit tests on tiny random checkpoints built locally, so no weights are downloade
 | [test_package_import.py](./test_package_import.py) | Import without loading `torch` or `transformers`. |
 | [test_class_sets.py](./test_class_sets.py) | Class enums, the two COCO numberings and lookup by name, against the published label tables. |
 | [test_detr_label_columns.py](./test_detr_label_columns.py) | The class of every column of real `id2label`s. |
-| [test_settings.py](./test_settings.py) | Settings, the parameters of the backend and every preset. |
+| [test_settings.py](./test_settings.py) | Settings, the parameters of the backends and every preset. |
 | [test_config.py](./test_config.py) | Every preset through `DictConfigHandler`, and Hydra composition with overrides into `DetectionConfig`. |
 | [test_single_image.py](./test_single_image.py) | Result types, in XYXY and XYWH. |
 | [test_batch.py](./test_batch.py) | Packed batches against the results of each image: selection, sorting, suppression, empty images. |

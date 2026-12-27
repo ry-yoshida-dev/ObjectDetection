@@ -1,33 +1,33 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import override
 
 import torch
 from array_type import Int64Array
+from dataclass_initializer import DataclassInitializer
 from image_size import ImageSize
 from inference_engine import ModelRuntime, RuntimeKind, TorchModelRuntime, TorchRuntime
-from license_kit import UseAssessment
+from license_kit import LicenseExpression
 from model_downloader import ModelDownloader, TransformersLocation
 from model_loader.transformers import TransformersLoader
 from PIL import Image
 from transformers.image_processing_utils import BaseImageProcessor
 
-from ...classes import ClassSet
-from ...detector import ObjectDetector
-from ...post_processing import PostProcessing
-from ...result.tensors import DetectionTensors
-from ...settings import DetectorSettings
-from ...weights import DETECTION_WEIGHTS
-from .checkpoint import DetrCheckpointConfig, DetrLabelColumns
-from .class_scoring import DetrClassScoring
+from ...results.tensors import DetectionTensors
+from ...settings.detector import DetectorSettings
+from ...settings.post_processing import PostProcessing
+from ..detector import ObjectDetector
+from ..weights import DETECTION_WEIGHTS
 from .export import DetrExportManifest
+from .label_columns import DetrLabelColumns
 from .module import DetrModule
 from .parameters import DetrParameters
 from .pixel_batch import DetrPixelBatch
 from .query_decoder import DetrQueryDecoder
-from .tensor_name import DetrTensorName
 
 
+@dataclass(frozen=True, eq=False, kw_only=True)
 class DetrDetector(ObjectDetector):
     """
     Detector of the ``detr`` backend: runs a checkpoint of any ``DetrFamily``, or its export, on any model runtime.
@@ -36,161 +36,126 @@ class DetrDetector(ObjectDetector):
     images are), a ``ModelRuntime`` (PyTorch, ONNX Runtime or Triton) scores every query through ``run_tensors``, so
     its outputs stay on the device the runtime leaves them on, and a ``DetrQueryDecoder`` maps the scores onto the label
     set on that device. The families share this path: they differ only in processor settings, read from the
-    checkpoint, and in ``DetrClassScoring``.
+    checkpoint, and in how classes are scored, by sigmoid or softmax.
+
+    Attributes
+    ----------
+    processor : BaseImageProcessor
+        Image processor of the checkpoint.
+    model : ModelRuntime
+        Model from ``pixel_values`` to ``logits`` and ``pred_boxes``, as ``DetrModule`` defines it.
+    decoder : DetrQueryDecoder
+        Decoder of these outputs into the classes of ``class_set``.
+
+    Raises
+    ------
+    ValueError
+        If the model has other inputs or outputs.
     """
 
-    def __init__(
-        self,
-        settings: DetectorSettings,
-        processor: BaseImageProcessor,
-        model: ModelRuntime,
-        label_columns: DetrLabelColumns,
-        scoring: DetrClassScoring,
-        *,
-        use_assessment: UseAssessment | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-        settings : DetectorSettings
-            Settings of the ``detr`` backend.
-        processor : BaseImageProcessor
-            Image processor of the checkpoint.
-        model : ModelRuntime
-            Model from ``pixel_values`` to ``logits`` and ``pred_boxes``, as ``DetrModule`` defines it.
-        label_columns : DetrLabelColumns
-            Class of every classifier column.
-        scoring : DetrClassScoring
-            How the classifier scores classes.
-        use_assessment : UseAssessment | None
-            Assessment of the intended use the checkpoint was loaded for, or None when no use policy was checked.
+    processor: BaseImageProcessor
+    model: ModelRuntime
+    decoder: DetrQueryDecoder
 
-        Raises
-        ------
-        ValueError
-            If the model has other inputs or outputs.
-        KeyError
-            If ``settings.post_processing`` names a class the class set lacks.
-        """
-        super().__init__(settings, use_assessment=use_assessment)
-        if model.input_names != DetrModule.INPUT_NAMES or model.output_names != DetrModule.OUTPUT_NAMES:
+    @override
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.model.input_names != DetrModule.INPUT_NAMES or self.model.output_names != DetrModule.OUTPUT_NAMES:
             raise ValueError(
                 f"the model must map {DetrModule.INPUT_NAMES} to {DetrModule.OUTPUT_NAMES}. "
-                + f"got {model.input_names} to {model.output_names}"
+                + f"got {self.model.input_names} to {self.model.output_names}"
             )
-        self._processor: BaseImageProcessor = processor
-        self._model: ModelRuntime = model
-        self._label_columns: DetrLabelColumns = label_columns
-        self._decoder: DetrQueryDecoder = DetrQueryDecoder(scoring, label_columns)
-        self._preprocessing_device: torch.device | None = (
-            model.runtime.device if isinstance(model, TorchModelRuntime) else None
-        )
-        self.class_indices_of(settings.post_processing)
+
+    @property
+    @override
+    def device(self) -> torch.device:
+        """
+        Device of the model.
+
+        Returns
+        -------
+        torch.device
+            Where the images are resized and the model takes them.
+        """
+        return self.model.tensor_device
 
     @classmethod
-    def load(
-        cls, settings: DetectorSettings, parameters: DetrParameters, model_downloader: ModelDownloader
-    ) -> "DetrDetector":
+    def load(cls, settings: DetectorSettings, model_downloader: ModelDownloader) -> "DetrDetector":
         """
         Load the checkpoint of ``settings.weights`` with ``runtime`` ``PYTORCH``, else the export directory it names.
 
         The use is checked before anything is downloaded, for an export against the licensing of the checkpoint it was
-        made from; the configuration is checked before the weights are loaded, only from safetensors files.
+        made from; the configuration is checked before the weights are loaded, from safetensors files unless
+        ``weights.is_pickle_allowed``.
 
         Parameters
         ----------
         settings : DetectorSettings
-            Weights, runtime, class set, post-processing and batching.
-        parameters : DetrParameters
-            Family and revision of the weights.
+            Settings with ``backend: detr``.
         model_downloader : ModelDownloader
             Downloader with its Hub settings and use policy.
 
         Returns
         -------
         DetrDetector
-            Detector with the assessment of the intended use.
+            Loaded detector.
 
         Raises
         ------
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         ValueError
-            If the checkpoint or export is of another family, the export was made for another runtime, the labels do
-            not match ``dataset_class_set``, or ``weights_license`` is given for an export of a catalog checkpoint.
+            If the parameters are invalid, the checkpoint or export is of another family, the export was made for
+            another runtime, the labels do not match ``dataset_class_set``, or a license or a revision is given
+            for a catalog checkpoint or its export.
         OSError
-            If the checkpoint cannot be found or has no safetensors weights.
+            If the checkpoint cannot be found or has no weights in a form that may be read.
         """
+        parameters: DetrParameters = DataclassInitializer.build(DetrParameters, settings.parameters)
         manifest: DetrExportManifest | None = None
-        if settings.runtime is not RuntimeKind.PYTORCH:
-            manifest = cls._read_manifest(settings, parameters)
-        location: TransformersLocation
-        if manifest is None:
-            location = model_downloader.locate(
-                DETECTION_WEIGHTS,
-                settings.weights,
-                licensing=settings.weights_license,
-                revision=parameters.revision,
-            )
+        license: LicenseExpression
+        loader: TransformersLoader
+        if settings.execution.runtime is RuntimeKind.PYTORCH:
+            location: TransformersLocation = model_downloader.locate(DETECTION_WEIGHTS, settings.weights)
+            license = location.license
+            loader = TransformersLoader(location.keywords, is_pickle_allowed=location.is_pickle_allowed)
         else:
-            location = TransformersLocation(
-                keywords=model_downloader.hub_settings.pretrained_keywords(settings.weights),
-                weights=None,
-                assessment=model_downloader.assess(
-                    DETECTION_WEIGHTS, manifest.source_weights, licensing=settings.weights_license
-                ),
+            manifest = cls._read_manifest(settings, parameters)
+            license = model_downloader.check_use(
+                DETECTION_WEIGHTS, replace(settings.weights, name=manifest.source_weights)
             )
-        loader: TransformersLoader = TransformersLoader(location.keywords)
-        checkpoint: DetrCheckpointConfig = DetrCheckpointConfig.read(loader)
-        checkpoint.validate(parameters.family)
-        scoring: DetrClassScoring = checkpoint.class_scoring()
-        label_columns: DetrLabelColumns = checkpoint.label_columns(settings.dataset_class_set)
+            loader = TransformersLoader(model_downloader.hub_settings.pretrained_keywords(settings.weights.name))
+        configuration: Mapping[str, object] = loader.load_configuration()
+        parameters.family.check_configuration(configuration)
+        label_columns: DetrLabelColumns = DetrLabelColumns.from_configuration(configuration, settings.dataset_class_set)
         processor: BaseImageProcessor = loader.load_image_processor()
         model: ModelRuntime
         if manifest is None:
             model = TorchModelRuntime(
-                DetrModule(loader.load_model(checkpoint.model_class())),
-                TorchRuntime(settings.device, settings.precision),
+                DetrModule(loader.load_model(parameters.family.model_class)),
+                TorchRuntime(settings.execution.device, settings.execution.precision),
                 DetrModule.INPUT_NAMES,
                 DetrModule.OUTPUT_NAMES,
             )
         else:
-            model = settings.open_model(Path(settings.weights), manifest.detector)
-        return cls(settings, processor, model, label_columns, scoring, use_assessment=location.assessment)
-
-    @property
-    @override
-    def class_set(self) -> ClassSet:
-        """
-        Class set the classes of every detection belong to.
-
-        Returns
-        -------
-        ClassSet
-            The class set of ``label_columns``.
-        """
-        return self._label_columns.class_set
-
-    @property
-    def label_columns(self) -> DetrLabelColumns:
-        """
-        Class of every classifier column of the checkpoint.
-
-        Returns
-        -------
-        DetrLabelColumns
-            Columns found for the checkpoint.
-        """
-        return self._label_columns
+            model = settings.execution.open_model(Path(settings.weights.name), manifest.detector)
+        return cls(
+            settings=settings,
+            class_set=label_columns.class_set,
+            processor=processor,
+            model=model,
+            decoder=DetrQueryDecoder(label_columns, is_softmax_scored=parameters.family.is_softmax_scored),
+            license=license,
+        )
 
     @staticmethod
     def _read_manifest(settings: DetectorSettings, parameters: DetrParameters) -> DetrExportManifest:
-        manifest: DetrExportManifest = DetrExportManifest.read(Path(settings.weights))
+        manifest: DetrExportManifest = DetrExportManifest.read(Path(settings.weights.name))
         if manifest.family is not parameters.family:
             raise ValueError(
-                f"{settings.weights} was exported from a {manifest.family} checkpoint, not {parameters.family}."
+                f"{settings.weights.name} was exported from a {manifest.family} checkpoint, not {parameters.family}."
             )
-        manifest.check_runtime(settings.runtime, Path(settings.weights))
+        manifest.check_runtime(settings.execution.runtime, Path(settings.weights.name))
         return manifest
 
     @override
@@ -203,18 +168,17 @@ class DetrDetector(ObjectDetector):
     ) -> DetectionTensors:
         parts: list[DetectionTensors] = []
         order: list[int] = []
-        for batch in DetrPixelBatch.group(self._processor, images, self._preprocessing_device):
-            outputs: dict[str, torch.Tensor] = self._model.run_tensors(
-                {DetrTensorName.PIXEL_VALUES: batch.pixel_values}
+        for batch in DetrPixelBatch.group(self.processor, images, self.device):
+            outputs: dict[str, torch.Tensor] = self.model.run_tensors({DetrModule.PIXEL_VALUES: batch.pixel_values})
+            parts.append(
+                self.decoder.decode(
+                    outputs[DetrModule.LOGITS],
+                    outputs[DetrModule.PRED_BOXES],
+                    [image_sizes[index] for index in batch.image_indices],
+                    post_processing,
+                    class_indices,
+                )
             )
-            detections, _ = self._decoder.decode(
-                outputs[DetrTensorName.LOGITS],
-                outputs[DetrTensorName.PRED_BOXES],
-                [image_sizes[index] for index in batch.image_indices],
-                post_processing,
-                class_indices,
-            )
-            parts.append(detections)
             order.extend(batch.image_indices)
         # Batches follow the processed sizes; the position of every input image in the joined rows restores the order.
         positions: list[int] = sorted(range(len(order)), key=order.__getitem__)

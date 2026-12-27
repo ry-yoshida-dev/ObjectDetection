@@ -1,25 +1,20 @@
-from __future__ import annotations
-
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import TYPE_CHECKING, override
 
-from model_downloader import ModelDownloader
+from dataclass_initializer import DataclassInitializer
+from inference_engine import OnnxRuntimeOptions, Precision, RuntimeKind
 
-from ..parameters import DetectorParameters
-
-if TYPE_CHECKING:
-    from ...settings import DetectorSettings
-    from .detector import UltralyticsDetector
+from ...settings.detector import DetectorSettings
+from ..weights import DETECTION_WEIGHTS
 
 
 @dataclass(frozen=True, kw_only=True)
-class UltralyticsParameters(DetectorParameters):
+class UltralyticsParameters:
     """
     Parameters of the Ultralytics models: the ``parameters`` section of ``DetectorSettings`` with
     ``backend: ultralytics``.
 
-    ``weights`` of the settings is the name of catalog weights or the path of a file the library made: an ``.onnx``
+    ``weights.name`` of the settings is the name of catalog weights or the path of a file the library made: an ``.onnx``
     export, run with ``runtime: onnx``, or a ``.pt`` checkpoint, run with ``runtime: pytorch``.
 
     Attributes
@@ -51,65 +46,46 @@ class UltralyticsParameters(DetectorParameters):
         if not 0.0 <= self.nms_iou_threshold <= 1.0:
             raise ValueError(f"nms_iou_threshold must be in [0, 1]. got {self.nms_iou_threshold}")
 
-    @override
-    def check(self, settings: DetectorSettings) -> None:
+    @classmethod
+    def from_settings(cls, settings: DetectorSettings) -> "UltralyticsParameters":
         """
-        Reject settings the library does not run or would not follow.
+        Build the parameters of settings, which the library must be able to run and follow.
 
         Parameters
         ----------
         settings : DetectorSettings
-            Settings holding these parameters.
+            Settings with ``backend: ultralytics``.
+
+        Returns
+        -------
+        UltralyticsParameters
+            The parameters.
 
         Raises
         ------
+        TypeError
+            If a parameter has a value of another type.
         ValueError
-            If ``runtime`` does not suit the weights, ``onnx_runtime`` is changed, which the library sets up itself,
-            or ``precision`` is ``bfloat16``.
+            If a parameter is unknown or invalid, ``runtime`` does not suit the weights, ``onnx_runtime`` is changed,
+            which the library sets up itself, or ``precision`` is ``bfloat16``.
         """
-        # Imported here because importing object_detection loads these parameters but not inference_engine.
-        from inference_engine import OnnxRuntimeOptions, Precision, RuntimeKind
-
-        match settings.runtime:
+        parameters: UltralyticsParameters = DataclassInitializer.build(cls, settings.parameters)
+        match settings.execution.runtime:
             case RuntimeKind.TRITON:
                 raise ValueError(f"backend {settings.backend} runs in this process; set runtime to onnx or pytorch.")
             case RuntimeKind.ONNX:
                 suffix: str = ".onnx"
+                if settings.execution.onnx_runtime != OnnxRuntimeOptions():
+                    raise ValueError(
+                        f"backend {settings.backend} opens ONNX Runtime by itself; leave onnx_runtime unset."
+                    )
             case RuntimeKind.PYTORCH:
                 suffix = ".pt"
-        if settings.is_catalog_weights and settings.runtime is not RuntimeKind.ONNX:
-            raise ValueError(f"{settings.weights} is an ONNX file; set runtime to onnx.")
-        if not settings.is_catalog_weights and PurePath(settings.weights).suffix != suffix:
-            raise ValueError(f"runtime {settings.runtime} needs a {suffix} file. got {settings.weights}")
-        if settings.runtime is RuntimeKind.ONNX and settings.onnx_runtime != OnnxRuntimeOptions():
-            raise ValueError(
-                f"backend {settings.backend} opens ONNX Runtime by itself, for device; leave onnx_runtime unset."
-            )
-        if settings.precision is Precision.BFLOAT16:
-            raise ValueError(f"backend {settings.backend} runs in float32 or float16. got {settings.precision}")
-
-    @override
-    def build_detector(self, settings: DetectorSettings, model_downloader: ModelDownloader) -> UltralyticsDetector:
-        """
-        Load the model ``settings.weights`` names with the Ultralytics library.
-
-        Parameters
-        ----------
-        settings : DetectorSettings
-            Settings holding these parameters.
-        model_downloader : ModelDownloader
-            Downloader with its use policy.
-
-        Returns
-        -------
-        UltralyticsDetector
-            Loaded detector.
-
-        Raises
-        ------
-        ModuleNotFoundError
-            If the extra ``ultralytics`` is not installed.
-        """
-        from .detector import UltralyticsDetector
-
-        return UltralyticsDetector.load(settings, self, model_downloader)
+                if settings.execution.precision is Precision.BFLOAT16:
+                    raise ValueError(f"backend {settings.backend} runs in float32 or float16, not bfloat16.")
+        if settings.weights.name in DETECTION_WEIGHTS:
+            if settings.execution.runtime is not RuntimeKind.ONNX:
+                raise ValueError(f"{settings.weights.name} is an ONNX file; set runtime to onnx.")
+        elif PurePath(settings.weights.name).suffix != suffix:
+            raise ValueError(f"runtime {settings.execution.runtime} needs a {suffix} file. got {settings.weights.name}")
+        return parameters

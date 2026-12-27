@@ -1,15 +1,18 @@
-from enum import StrEnum
+from __future__ import annotations
 
-from .detr import DetrParameters
-from .parameters import DetectorParameters
-from .rtmdet import RtmdetParameters
-from .ultralytics import UltralyticsParameters
-from .yolox import YoloxParameters
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .detr.detector import DetrDetector
+    from .onnx_file.rtmdet.detector import RtmdetDetector
+    from .onnx_file.yolox.detector import YoloxDetector
+    from .ultralytics.detector import UltralyticsDetector
 
 
 class DetectorBackend(StrEnum):
     """
-    Implementations ``DetectorSettings`` chooses from, one per folder under ``backends``.
+    Implementations ``DetectorSettings`` chooses from, each with a folder of its own under ``backends``.
 
     Models that run through the same code and differ only by checkpoint share one backend.
 
@@ -17,7 +20,7 @@ class DetectorBackend(StrEnum):
     ----------
     DETR : str
         DETR and its successors in Hugging Face ``transformers`` (RT-DETR, D-FINE, RF-DETR, YOLOS and others);
-        ``DetrParameters`` names the family.
+        the parameter ``family`` names which.
     RTMDET : str
         RTMDet, as ONNX files exported by OpenMMLab's mmdeploy.
     ULTRALYTICS : str
@@ -33,21 +36,31 @@ class DetectorBackend(StrEnum):
     YOLOX = "yolox"
 
     @property
-    def parameters_type(self) -> type[DetectorParameters]:
+    def detector_class(
+        self,
+    ) -> type[DetrDetector] | type[RtmdetDetector] | type[UltralyticsDetector] | type[YoloxDetector]:
         """
-        Parameter dataclass of the backend, which the ``parameters`` section of the settings builds.
+        Detector of the backend, importing this backend only.
 
         Returns
         -------
-        type[DetectorParameters]
-            The backend's subclass of ``DetectorParameters``.
+        type[DetrDetector] | type[RtmdetDetector] | type[UltralyticsDetector] | type[YoloxDetector]
+            The class in the folder of the backend, whose ``load`` takes the settings and a downloader.
         """
         match self:
             case DetectorBackend.DETR:
-                return DetrParameters
+                from .detr.detector import DetrDetector
+
+                return DetrDetector
             case DetectorBackend.RTMDET:
-                return RtmdetParameters
+                from .onnx_file.rtmdet.detector import RtmdetDetector
+
+                return RtmdetDetector
             case DetectorBackend.ULTRALYTICS:
-                return UltralyticsParameters
+                from .ultralytics.detector import UltralyticsDetector
+
+                return UltralyticsDetector
             case DetectorBackend.YOLOX:
-                return YoloxParameters
+                from .onnx_file.yolox.detector import YoloxDetector
+
+                return YoloxDetector

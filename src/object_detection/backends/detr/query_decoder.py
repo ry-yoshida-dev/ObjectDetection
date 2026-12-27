@@ -6,16 +6,19 @@ from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
 from inference_engine import HostUpload
 
-from ...post_processing import PostProcessing
-from ...result.tensors import DetectionTensors
-from .checkpoint import DetrLabelColumns
-from .class_scoring import DetrClassScoring
+from ...results.tensors import DetectionTensors
+from ...settings.post_processing import PostProcessing
+from .label_columns import DetrLabelColumns
 
 
 class DetrQueryDecoder:
     """
     Turns the logits and boxes a DETR-style model gives per query into detections in the classes of a class set, for
     ``DetrDetector``.
+
+    Classes scored by a sigmoid each are ranked as (query, class) pairs, so one query may yield boxes of several
+    classes; with a softmax over the classes and a trailing no-object class, a query yields its most confident class.
+    Both are the reference post-processing of their models.
 
     Only the columns of the requested classes are ranked, so placeholder columns (``"N/A"``, ``"None"``) never yield
     a detection and a class filter costs no extra ranking. Everything runs on the device of the outputs with fixed
@@ -26,17 +29,17 @@ class DetrQueryDecoder:
     needs, so the one conversion is the one the ``transformers`` reference post-processing does too.
     """
 
-    def __init__(self, scoring: DetrClassScoring, label_columns: DetrLabelColumns) -> None:
+    def __init__(self, label_columns: DetrLabelColumns, *, is_softmax_scored: bool) -> None:
         """
         Parameters
         ----------
-        scoring : DetrClassScoring
-            How the classifier scores classes.
         label_columns : DetrLabelColumns
             Class of every classifier column.
+        is_softmax_scored : bool
+            Whether the classifier has a no-object class and is scored by softmax, not by a sigmoid per class.
         """
-        self._scoring: DetrClassScoring = scoring
         self._label_columns: DetrLabelColumns = label_columns
+        self._is_softmax_scored: bool = is_softmax_scored
         self._columns: dict[tuple[tuple[int, ...] | None, torch.device], tuple[torch.Tensor, torch.Tensor]] = {}
         self._scale: tuple[tuple[ImageSize, ...], torch.device, torch.Tensor] | None = None
 
@@ -50,7 +53,7 @@ class DetrQueryDecoder:
         int
             Columns of ``id2label`` plus the no-object column, if any.
         """
-        return self._label_columns.column_count + self._scoring.extra_column_count()
+        return self._label_columns.column_count + int(self._is_softmax_scored)
 
     def decode(
         self,
@@ -59,7 +62,7 @@ class DetrQueryDecoder:
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> tuple[DetectionTensors, torch.Tensor]:
+    ) -> DetectionTensors:
         """
         Decode the outputs of one forward pass, keeping the detections on the device of the outputs.
 
@@ -78,11 +81,9 @@ class DetrQueryDecoder:
 
         Returns
         -------
-        tuple[DetectionTensors, torch.Tensor]
+        DetectionTensors
             The ``K = min(max_detections, candidates)`` best rows of every image, by descending confidence, with XYXY
-            boxes clipped to the image; rows below the threshold or empty after clipping are invalid. Then the query
-            of each row, int64 of shape (B, K), which leads to whatever else a model predicts per query; with sigmoid
-            scoring a query may appear once per class.
+            boxes clipped to the image; rows below the threshold or empty after clipping are invalid.
 
         Raises
         ------
@@ -98,13 +99,15 @@ class DetrQueryDecoder:
             raise ValueError(f"expected {batch_size} image sizes. got {len(image_sizes)}")
         device: torch.device = logits.device
         columns, candidate_classes = self._column_tensors(class_indices, device)
-        confidences: torch.Tensor = self._scoring.confidences(logits).index_select(2, columns)
-        top_confidences, query_indices, positions = self._scoring.rank(confidences, post_processing.max_detections)
+        scores: torch.Tensor = logits.float().softmax(-1) if self._is_softmax_scored else logits.float().sigmoid()
+        top_confidences, query_indices, positions = self._rank(
+            scores.index_select(2, columns), post_processing.max_detections
+        )
         selected: torch.Tensor = pred_boxes.float().gather(1, query_indices.unsqueeze(-1).expand(-1, -1, 4))
         scale: torch.Tensor = self._scale_of(tuple(image_sizes), device)
         xyxy: torch.Tensor = Boxes2D(selected, Box2DFormat.CXCYWH).to_format(Box2DFormat.XYXY) * scale
         boxes: Boxes2D[torch.Tensor] = Boxes2D(xyxy, Box2DFormat.XYXY).clipped(scale[..., 0], scale[..., 1])
-        detections: DetectionTensors = DetectionTensors(
+        return DetectionTensors(
             boxes=boxes,
             confidences=top_confidences,
             class_indices=candidate_classes[positions],
@@ -112,7 +115,19 @@ class DetrQueryDecoder:
             image_sizes=tuple(image_sizes),
             is_valid=(top_confidences >= post_processing.confidence_threshold) & boxes.is_valid(),
         )
-        return detections, query_indices
+
+    def _rank(self, confidences: torch.Tensor, count: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """
+        Take at most ``count`` detections of every image from confidences of shape (B, Q, M): their confidences,
+        queries and positions among the M classes, by descending confidence.
+        """
+        _, query_count, class_count = confidences.shape
+        if self._is_softmax_scored:
+            best_confidences, best_positions = confidences.max(dim=-1)
+            top_confidences, query_indices = best_confidences.topk(min(count, query_count))
+            return top_confidences, query_indices, best_positions.gather(1, query_indices)
+        top_confidences, flat_indices = confidences.flatten(1).topk(min(count, query_count * class_count))
+        return top_confidences, flat_indices // class_count, flat_indices % class_count
 
     def _column_tensors(
         self, class_indices: Int64Array | None, device: torch.device

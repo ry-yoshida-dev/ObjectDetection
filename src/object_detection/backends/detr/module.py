@@ -3,8 +3,6 @@ from typing import ClassVar
 
 import torch
 
-from .tensor_name import DetrTensorName
-
 
 class DetrModule(torch.nn.Module):
     """
@@ -12,8 +10,11 @@ class DetrModule(torch.nn.Module):
     ``DetectorExporter`` writes to ONNX, so every runtime gives ``DetrDetector`` the same outputs.
     """
 
-    INPUT_NAMES: ClassVar[tuple[str, ...]] = (DetrTensorName.PIXEL_VALUES.value,)
-    OUTPUT_NAMES: ClassVar[tuple[str, ...]] = (DetrTensorName.LOGITS.value, DetrTensorName.PRED_BOXES.value)
+    PIXEL_VALUES: ClassVar[str] = "pixel_values"
+    LOGITS: ClassVar[str] = "logits"
+    PRED_BOXES: ClassVar[str] = "pred_boxes"
+    INPUT_NAMES: ClassVar[tuple[str, ...]] = (PIXEL_VALUES,)
+    OUTPUT_NAMES: ClassVar[tuple[str, ...]] = (LOGITS, PRED_BOXES)
 
     def __init__(self, model: torch.nn.Module) -> None:
         """
@@ -40,4 +41,4 @@ class DetrModule(torch.nn.Module):
             Logits, shape (B, Q, K), and normalized (cx, cy, w, h) boxes, shape (B, Q, 4).
         """
         outputs: Mapping[str, torch.Tensor] = self.model(pixel_values=pixel_values)
-        return outputs[DetrTensorName.LOGITS], outputs[DetrTensorName.PRED_BOXES]
+        return outputs[self.LOGITS], outputs[self.PRED_BOXES]

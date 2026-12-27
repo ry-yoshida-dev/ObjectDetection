@@ -8,10 +8,7 @@ from image_size import ImageSize
 from object_detection_format import Coco80Class, Objects365Class
 from torchvision.ops import batched_nms
 
-from object_detection import (
-    DetectionBatch,
-    DetectionResult,
-)
+from object_detection import DetectionBatch, DetectionResult
 
 SIZES: tuple[ImageSize, ...] = (
     ImageSize(width=200, height=100),
@@ -40,7 +37,7 @@ def make_results(seed: int = 0) -> list[DetectionResult]:
 
 def assert_same(result: DetectionResult, expected: DetectionResult) -> None:
     assert result.image_size == expected.image_size
-    assert result.box_format is expected.box_format
+    assert result.boxes.box_format is expected.boxes.box_format
     np.testing.assert_array_equal(result.boxes.value, expected.boxes.value)
     np.testing.assert_array_equal(result.confidences, expected.confidences)
     np.testing.assert_array_equal(result.class_indices, expected.class_indices)
@@ -124,7 +121,7 @@ class TestDetectionBatch:
         assert roi_boxes.shape == (19, 5)
         np.testing.assert_array_equal(roi_boxes[:, 0], batch.image_indices)
         xywh: DetectionBatch = batch.with_box_format(Box2DFormat.XYWH)
-        assert xywh.box_format is Box2DFormat.XYWH
+        assert xywh.boxes.box_format is Box2DFormat.XYWH
         np.testing.assert_allclose(xywh.xyxy, batch.xyxy)
         assert batch.with_box_format(Box2DFormat.TLBR) is batch
         np.testing.assert_allclose(xywh[2].xyxy, batch[2].xyxy)
@@ -136,7 +133,7 @@ class TestDetectionBatch:
         first: DetectionBatch = DetectionBatch.from_results(results[:2])
         second: DetectionBatch = DetectionBatch.from_results(results[2:]).with_box_format(Box2DFormat.XYWH)
         joined: DetectionBatch = DetectionBatch.concatenate([first, second])
-        assert joined.box_format is Box2DFormat.XYXY
+        assert joined.boxes.box_format is Box2DFormat.XYXY
         for result, expected in zip(joined, results, strict=True):
             np.testing.assert_allclose(result.xyxy, expected.xyxy)
         assert DetectionBatch.concatenate([first]) is first

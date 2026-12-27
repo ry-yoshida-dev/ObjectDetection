@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from conftest import CheckpointFactory
 from file_downloader import RemoteFile
+from inference_engine import Device, RuntimeKind, RuntimeSettings
 from license_kit import (
     UNDECLARED_LICENSE,
     DatasetTerms,
@@ -16,18 +17,23 @@ from license_kit import (
     UsePolicy,
     UseRestrictionError,
 )
-from model_downloader import HubSnapshot, ModelDownloader, ModelWeights, UnknownModelError, WeightFormat
+from model_downloader import (
+    HubSnapshot,
+    ModelDownloader,
+    ModelWeights,
+    UnknownModelError,
+    WeightFormat,
+    WeightsSettings,
+)
 
 from object_detection import (
     DETECTION_WEIGHTS,
     DETECTOR_PRESETS,
     DatasetClassSet,
     DetectorBackend,
+    DetectorLoader,
     DetectorSettings,
-    Device,
-    ObjectDetector,
     PostProcessing,
-    RuntimeKind,
 )
 from object_detection.backends.detr import DetrFamily
 from object_detection.backends.detr.export import DetrExportManifest
@@ -59,8 +65,8 @@ def checking(intended_use: IntendedUse, *, is_unspecified_accepted: bool = False
 @pytest.mark.parametrize("name", DETECTOR_PRESETS.names())
 def test_every_preset_names_declared_catalog_weights(name: str) -> None:
     settings: DetectorSettings = DETECTOR_PRESETS.load(name)
-    weights: ModelWeights = DETECTION_WEIGHTS.get(settings.weights)
-    assert weights.name == settings.weights
+    weights: ModelWeights = DETECTION_WEIGHTS.get(settings.weights.name)
+    assert weights.name == settings.weights.name
     assert weights.weights_license == (
         License.AGPL_3_0_ONLY if settings.backend is DetectorBackend.ULTRALYTICS else License.APACHE_2_0
     )
@@ -77,7 +83,7 @@ def test_every_preset_names_declared_catalog_weights(name: str) -> None:
 
 @pytest.mark.parametrize("name", [name for name in DETECTOR_PRESETS.names() if name.startswith("detr/")])
 def test_hub_checkpoints_are_pinned(name: str) -> None:
-    weights: ModelWeights = DETECTION_WEIGHTS.get(DETECTOR_PRESETS.load(name).weights)
+    weights: ModelWeights = DETECTION_WEIGHTS.get(DETECTOR_PRESETS.load(name).weights.name)
     snapshot: HubSnapshot | None = weights.snapshot
     assert snapshot is not None
     assert weights.name == snapshot.repository_id.split("/")[1]
@@ -90,7 +96,7 @@ def test_hub_checkpoints_are_pinned(name: str) -> None:
 
 @pytest.mark.parametrize("name", [name for name in DETECTOR_PRESETS.names() if not name.startswith("detr/")])
 def test_published_onnx_files_are_pinned(name: str) -> None:
-    weights: ModelWeights = DETECTION_WEIGHTS.get(DETECTOR_PRESETS.load(name).weights)
+    weights: ModelWeights = DETECTION_WEIGHTS.get(DETECTOR_PRESETS.load(name).weights.name)
     assert weights.weight_format is WeightFormat.ONNX
     file: RemoteFile = weights.file
     assert file.filename.endswith((".onnx", ".zip"))
@@ -99,29 +105,30 @@ def test_published_onnx_files_are_pinned(name: str) -> None:
 
 
 def test_every_catalog_checkpoint_has_a_preset() -> None:
-    preset_weights: set[str] = {DETECTOR_PRESETS.load(name).weights for name in DETECTOR_PRESETS.names()}
+    preset_weights: set[str] = {DETECTOR_PRESETS.load(name).weights.name for name in DETECTOR_PRESETS.names()}
     assert set(DETECTION_WEIGHTS.names) == preset_weights
     with pytest.raises(UnknownModelError):
         DETECTION_WEIGHTS.get("someone/unknown")
 
 
 def test_research_use_is_permitted_with_its_requirements() -> None:
-    assessment: UseAssessment | None = checking(RESEARCH).assess(DETECTION_WEIGHTS, DETR.weights)
-    assert assessment is not None
+    assessment: UseAssessment = UseAssessment.of(
+        checking(RESEARCH).check_use(DETECTION_WEIGHTS, DETR.weights), RESEARCH
+    )
     assert assessment.permission is Permission.ALLOWED
     assert assessment.requirements == frozenset()
 
 
 def test_commercial_use_is_unspecified_by_the_training_data_terms() -> None:
     with pytest.raises(UseRestrictionError) as raised:
-        checking(COMMERCIAL_PRODUCT).assess(DETECTION_WEIGHTS, DETR.weights)
+        checking(COMMERCIAL_PRODUCT).check_use(DETECTION_WEIGHTS, DETR.weights)
     assert raised.value.work_name == "detr-resnet-50"
     restricting: set[str] = {restriction.license.short_title for restriction in raised.value.assessment.restrictions}
     assert restricting == {"COCO terms", "ImageNet-1K terms"}
-    assessment: UseAssessment | None = checking(COMMERCIAL_PRODUCT, is_unspecified_accepted=True).assess(
-        DETECTION_WEIGHTS, DETR.weights
+    accepting: ModelDownloader = checking(COMMERCIAL_PRODUCT, is_unspecified_accepted=True)
+    assessment: UseAssessment = UseAssessment.of(
+        accepting.check_use(DETECTION_WEIGHTS, DETR.weights), COMMERCIAL_PRODUCT
     )
-    assert assessment is not None
     attributed: set[str] = {
         requirement.license.short_title
         for requirement in assessment.requirements
@@ -157,10 +164,9 @@ def test_redistribution_of_imagenet_trained_weights_is_unspecified() -> None:
     redistribution: IntendedUse = dataclasses.replace(RESEARCH, is_redistributed=True)
     for name in ("detr-resnet-50", "rf-detr-base"):
         with pytest.raises(UseRestrictionError) as raised:
-            checking(redistribution).assess(DETECTION_WEIGHTS, name)
+            checking(redistribution).check_use(DETECTION_WEIGHTS, WeightsSettings(name=name))
         assert raised.value.assessment.permission is Permission.UNSPECIFIED
-    assessment: UseAssessment | None = checking(redistribution).assess(DETECTION_WEIGHTS, "lwdetr_tiny_60e_coco")
-    assert assessment is not None and assessment.permission is not Permission.UNSPECIFIED
+    checking(redistribution).check_use(DETECTION_WEIGHTS, WeightsSettings(name="lwdetr_tiny_60e_coco"))
 
 
 def test_dataset_terms_leave_non_research_use_unspecified() -> None:
@@ -172,7 +178,7 @@ def test_dataset_terms_leave_non_research_use_unspecified() -> None:
     }
     for name, restricting in expected.items():
         with pytest.raises(UseRestrictionError) as raised:
-            checking(personal).assess(DETECTION_WEIGHTS, name)
+            checking(personal).check_use(DETECTION_WEIGHTS, WeightsSettings(name=name))
         assert {restriction.license.short_title for restriction in raised.value.assessment.restrictions} == restricting
 
 
@@ -180,63 +186,55 @@ def test_local_checkpoints_are_undeclared_unless_their_license_is_given(checkpoi
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.DETR,
         parameters={"family": DetrFamily.DETR.value},
-        weights=str(checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders")),
+        weights=WeightsSettings(name=str(checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders"))),
         dataset_class_set=DatasetClassSet.COCO80,
-        device=Device.CPU,
         post_processing=PostProcessing(),
+        execution=RuntimeSettings(device=Device.CPU),
     )
-    # Private research involves no kind of use a license could restrict, so it is assessed as allowed even here.
-    research: ObjectDetector = settings.build(checking(RESEARCH))
-    assert research.use_assessment is not None and research.use_assessment.permission is Permission.ALLOWED
+    # Private research involves no kind of use a license could restrict, so it is allowed even here.
+    assert DetectorLoader.load(settings, checking(RESEARCH)).license == UNDECLARED_LICENSE
     with pytest.raises(UseRestrictionError) as raised:
-        settings.build(checking(COMMERCIAL_PRODUCT))
+        DetectorLoader.load(settings, checking(COMMERCIAL_PRODUCT))
     assert raised.value.assessment.licenses == frozenset({UNDECLARED_LICENSE})
-    own: DetectorSettings = dataclasses.replace(settings, weights_license=License.MIT)
-    detector: ObjectDetector = own.build(checking(COMMERCIAL_PRODUCT))
-    assert detector.use_assessment is not None and detector.use_assessment.permission is Permission.ALLOWED
-    assert own.build().use_assessment is None
+    own: DetectorSettings = dataclasses.replace(
+        settings, weights=dataclasses.replace(settings.weights, license=License.MIT)
+    )
+    assert DetectorLoader.load(own, checking(COMMERCIAL_PRODUCT)).license == License.MIT
 
 
 def test_the_policy_is_checked_before_anything_is_loaded() -> None:
-    other: DetectorSettings = dataclasses.replace(DETR, weights="nobody/missing-checkpoint")
+    other: DetectorSettings = dataclasses.replace(DETR, weights=WeightsSettings(name="nobody/missing-checkpoint"))
     for checked in (other, DETR):
         with pytest.raises(UseRestrictionError):
-            checked.build(checking(COMMERCIAL_PRODUCT))
+            DetectorLoader.load(checked, checking(COMMERCIAL_PRODUCT))
 
 
 @pytest.mark.parametrize("source", ["detr-resnet-50", "facebook/detr-resnet-50"])
-def test_export_directories_are_assessed_by_their_source(tmp_path: Path, source: str) -> None:
+def test_export_directories_have_the_license_of_their_source(tmp_path: Path, source: str) -> None:
     DetrExportManifest(
         family=DetrFamily.DETR, source_weights=source, runtime=RuntimeKind.ONNX, detector="detector.onnx"
     ).write(tmp_path)
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.DETR,
         parameters={"family": DetrFamily.DETR.value},
-        weights=str(tmp_path),
-        runtime=RuntimeKind.ONNX,
+        weights=WeightsSettings(name=str(tmp_path)),
+        execution=RuntimeSettings(runtime=RuntimeKind.ONNX),
     )
     with pytest.raises(UseRestrictionError) as raised:
-        settings.build(checking(COMMERCIAL_PRODUCT))
+        DetectorLoader.load(settings, checking(COMMERCIAL_PRODUCT))
     assert {restriction.license.short_title for restriction in raised.value.assessment.restrictions} == {
         "COCO terms",
         "ImageNet-1K terms",
     }
     with pytest.raises(ValueError, match="catalog weights"):
-        dataclasses.replace(settings, weights_license=License.MIT).build(checking(COMMERCIAL_PRODUCT))
+        DetectorLoader.load(
+            dataclasses.replace(settings, weights=dataclasses.replace(settings.weights, license=License.MIT)),
+            checking(COMMERCIAL_PRODUCT),
+        )
 
 
-def test_catalog_weights_take_neither_a_license_nor_a_revision() -> None:
-    for weights in ("detr-resnet-50", "facebook/detr-resnet-50"):
+@pytest.mark.parametrize("name", ["detr-resnet-50", "facebook/detr-resnet-50"])
+def test_catalog_weights_take_neither_a_license_nor_a_revision(name: str) -> None:
+    for weights in (WeightsSettings(name=name, license=License.MIT), WeightsSettings(name=name, revision="main")):
         with pytest.raises(ValueError, match="catalog weights"):
-            DetectorSettings(
-                backend=DetectorBackend.DETR,
-                parameters={"family": DetrFamily.DETR.value},
-                weights=weights,
-                weights_license=License.MIT,
-            )
-        with pytest.raises(ValueError, match="catalog weights"):
-            DetectorSettings(
-                backend=DetectorBackend.DETR,
-                parameters={"family": DetrFamily.DETR.value, "revision": "main"},
-                weights=weights,
-            )
+            DetectorLoader.load(dataclasses.replace(DETR, weights=weights))

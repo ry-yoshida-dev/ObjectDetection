@@ -4,7 +4,7 @@
 
 YAML presets, each naming weights with the settings they run with, loaded with `DETECTOR_PRESETS.load("detr/d_fine/medium_coco")`, `object-detect --preset detr/d_fine/medium_coco`, or `config@_global_: detr/d_fine/medium_coco` in the defaults list of a Hydra config whose `hydra.searchpath` holds `pkg://object_detection`. The folders mirror `backend` and its parameters. Every field of `DetectorSettings` is written out, so a Hydra override of any needs no `+`.
 
-Weights are those of `DETECTION_WEIGHTS`, under Apache-2.0 except the AGPL-3.0 ones of `ultralytics`. To run others, replace `weights` and state their license in `weights_license`. Thresholds are starting points: 0.5 for the sigmoid-scored families, 0.7 for the softmax-scored DETR and YOLOS, 0.3 for YOLOX, as in its demo, and RTMDet, and 0.25 for `ultralytics`, the default of the library.
+Weights are those of `DETECTION_WEIGHTS`, under Apache-2.0 except the AGPL-3.0 ones of `ultralytics`. To run others, replace `weights.name` and state their license in `weights.license`. Thresholds are starting points: 0.5 for the sigmoid-scored families, 0.7 for the softmax-scored DETR and YOLOS, 0.3 for YOLOX, as in its demo, and RTMDet, and 0.25 for `ultralytics`, the default of the library.
 
 ## Components
 
@@ -31,36 +31,39 @@ detector:
   backend: detr
   parameters:
     family: d_fine
+  weights:
+    name: dfine-nano-coco
+    license: null
     revision: null
-  weights: dfine-nano-coco
-  weights_license: null
+    is_pickle_allowed: false
   dataset_class_set: coco80
-  batch_size: 8
-  device: auto
-  precision: float32
-  runtime: pytorch
-  onnx_runtime:
-    accelerator: auto
-    tensorrt:
-      is_fp16_enabled: false
-      is_bf16_enabled: false
-      engine_cache_directory: null
-      timing_cache_directory: null
-      max_workspace_bytes: null
-      builder_optimization_level: 3
-    cuda:
-      memory_limit_bytes: null
-      arena_extend_strategy: next_power_of_two
-      convolution_algorithm_search: exhaustive
-      is_tf32_enabled: true
-    coreml:
-      compute_units: all
-      model_format: ml_program
-      specialization_strategy: default
-      is_low_precision_gpu_accumulation_allowed: false
-      model_cache_directory: null
-  triton_url: localhost:8000
-  triton_protocol: http
+  execution:
+    device: auto
+    precision: float32
+    batch_size: 8
+    runtime: pytorch
+    onnx_runtime:
+      accelerator: auto
+      tensorrt:
+        is_fp16_enabled: false
+        is_bf16_enabled: false
+        engine_cache_directory: null
+        timing_cache_directory: null
+        max_workspace_bytes: null
+        builder_optimization_level: 3
+      cuda:
+        memory_limit_bytes: null
+        arena_extend_strategy: next_power_of_two
+        convolution_algorithm_search: exhaustive
+        is_tf32_enabled: true
+      coreml:
+        compute_units: all
+        model_format: ml_program
+        specialization_strategy: default
+        is_low_precision_gpu_accumulation_allowed: false
+        model_cache_directory: null
+    triton_url: localhost:8000
+    triton_protocol: http
   post_processing:
     confidence_threshold: 0.5
     max_detections: 300

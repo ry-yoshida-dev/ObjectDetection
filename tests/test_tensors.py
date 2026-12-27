@@ -8,10 +8,8 @@ from image_size import ImageSize
 from inference_engine import TensorRowGroups
 from object_detection_format import Coco80Class, Objects365Class
 
-from object_detection import (
-    DetectionBatch,
-)
-from object_detection.result.tensors import DetectionTensors, PackedDetectionTensors
+from object_detection import DetectionBatch
+from object_detection.results.tensors import DetectionTensors, PackedDetectionTensors
 
 SIZES: tuple[ImageSize, ...] = (ImageSize(width=100, height=50), ImageSize(width=40, height=80))
 
@@ -46,7 +44,7 @@ def test_results_hold_the_valid_rows_of_every_image() -> None:
     assert results[0].class_names == ("person", "car")
     np.testing.assert_allclose(results[0].confidences, [0.9, 0.8], rtol=1e-6)
     np.testing.assert_allclose(results[1].xyxy, [[5, 5, 20, 60]])
-    assert results[0].box_format is Box2DFormat.XYXY
+    assert results[0].boxes.box_format is Box2DFormat.XYXY
     assert results[0].confidences.dtype == np.float64
 
 
@@ -54,10 +52,10 @@ def test_results_keep_the_format_of_the_tensors() -> None:
     tensors: DetectionTensors = make_tensors()
     expected: DetectionBatch = tensors.to_batch()
     xywh: DetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.XYWH))
-    assert xywh.to_batch().box_format is Box2DFormat.XYWH
+    assert xywh.to_batch().boxes.box_format is Box2DFormat.XYWH
     np.testing.assert_allclose(xywh.to_batch().xyxy, expected.xyxy)
     centers: DetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.CXCYWH))
-    assert centers.to_batch().box_format is Box2DFormat.UVWH
+    assert centers.to_batch().boxes.box_format is Box2DFormat.UVWH
     np.testing.assert_allclose(centers.to_batch().xyxy, expected.xyxy)
 
 
@@ -124,7 +122,7 @@ def test_images_are_selected_and_joined() -> None:
         DetectionTensors.concatenate([tensors, dataclasses.replace(tensors, class_set=Objects365Class)])
     xywh: DetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.XYWH))
     converted: DetectionTensors = DetectionTensors.concatenate([tensors, xywh])
-    assert converted.box_format is Box2DFormat.XYXY
+    assert converted.boxes.box_format is Box2DFormat.XYXY
     np.testing.assert_allclose(converted.boxes.value[2:], tensors.boxes.value)
 
 
@@ -172,7 +170,7 @@ def test_batches_come_back_unchanged_from_mps(dtype: torch.dtype) -> None:
     tensors: DetectionTensors = make_tensors()
     tensors = dataclasses.replace(
         tensors,
-        boxes=Boxes2D((tensors.boxes.value / 3).to(dtype), tensors.box_format),
+        boxes=Boxes2D((tensors.boxes.value / 3).to(dtype), tensors.boxes.box_format),
         confidences=tensors.confidences.to(dtype),
     )
     on_gpu: DetectionTensors = tensors.to("mps")

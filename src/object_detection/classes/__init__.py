@@ -9,4 +9,4 @@ The classes the indices of detections belong to: the enum of a public dataset, s
 of a model trained on other data. Both have ``labels``, ``category_ids``, ``find``, ``indices_of`` and a length.
 """
 
-__all__ = ["CustomClass", "CustomClasses", "DatasetClassSet", "ClassSet"]
+__all__ = ["ClassSet", "CustomClass", "CustomClasses", "DatasetClassSet"]

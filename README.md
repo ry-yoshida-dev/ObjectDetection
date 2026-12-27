@@ -7,8 +7,8 @@
 | `backend` | Models | Runs | Classes of the packaged weights | License of the weights |
 | --------- | ------ | ---- | ------------------------------- | ---------------------- |
 | [`detr`](src/object_detection/backends/detr/README.md) | DETR and its successors, listed below | PyTorch; some also ONNX Runtime and Triton | `Coco80Class`, `Objects365Class` | Apache-2.0 |
-| [`yolox`](src/object_detection/backends/yolox/README.md) | YOLOX | ONNX Runtime, Triton | `Coco80Class` | Apache-2.0 |
-| [`rtmdet`](src/object_detection/backends/rtmdet/README.md) | RTMDet | ONNX Runtime, Triton | `PersonClass` | Apache-2.0 |
+| [`yolox`](src/object_detection/backends/onnx_file/yolox/README.md) | YOLOX | ONNX Runtime, Triton | `Coco80Class` | Apache-2.0 |
+| [`rtmdet`](src/object_detection/backends/onnx_file/rtmdet/README.md) | RTMDet | ONNX Runtime, Triton | `PersonClass` | Apache-2.0 |
 | [`ultralytics`](src/object_detection/backends/ultralytics/README.md) | YOLO26, YOLO11 and others of the Ultralytics library | ONNX Runtime, PyTorch | `Coco80Class` | AGPL-3.0 |
 
 The Ultralytics library is under AGPL-3.0 as well, and is used only when the extra `ultralytics` is installed and this backend is chosen. Presets are named by backend and file, such as `yolox/s_coco`, `rtmdet/nano_person` and `ultralytics/yolo26n_coco`.
@@ -32,7 +32,9 @@ Its presets are named by family too: `detr/d_fine/nano_coco`. Families marked in
 
 Every preset names pinned weights, verified when downloaded, whose license and [terms of the training data](src/object_detection/backends/detr/weights/README.md) are declared; an intended use can be checked against them before anything is downloaded. Local weights load too, and with `detr` other Hub repositories.
 
-`detect_tensors` takes images already on the GPU and leaves the [detections](src/object_detection/result/tensors/README.md) there for a second stage. Data a model predicts next to its boxes, such as Re-ID embeddings or keypoints, follows the detections [by row](src/object_detection/result/README.md).
+`DetectorLoader` loads the detector of the settings, and only then imports its backend.
+
+`detect_tensors` takes images already on the GPU and leaves the [detections](src/object_detection/results/tensors/README.md) there for a second stage. Data a model predicts next to its boxes, such as Re-ID embeddings or keypoints, follows the detections [by row](src/object_detection/results/README.md).
 
 ## Installation
 
@@ -57,9 +59,9 @@ pip install ".[ultralytics]"  # the Ultralytics library, under AGPL-3.0
 ```python
 from object_detection_format import Coco80Class
 
-from object_detection import DETECTOR_PRESETS, PostProcessing
+from object_detection import DETECTOR_PRESETS, DetectorLoader, PostProcessing
 
-detector = DETECTOR_PRESETS.load("detr/d_fine/small_coco").build()
+detector = DetectorLoader.load(DETECTOR_PRESETS.load("detr/d_fine/small_coco"))
 
 result = detector.detect(image)  # PIL image or an image-container image
 print((result.class_indices == Coco80Class.PERSON).sum(), "people")
@@ -89,11 +91,13 @@ import dataclasses
 
 from torchvision.ops import roi_align
 
-from object_detection import Device
+from inference_engine import Device, RuntimeSettings
 
-settings = dataclasses.replace(DETECTOR_PRESETS.load("detr/d_fine/small_coco"), device=Device.CUDA)
+settings = dataclasses.replace(
+    DETECTOR_PRESETS.load("detr/d_fine/small_coco"), execution=RuntimeSettings(device=Device.CUDA)
+)
 frames = frames_uint8.cuda()  # (B, 3, H, W) RGB uint8, e.g. decoded on the GPU
-candidates = settings.build().detect_tensors(frames, PostProcessing(class_names=("person",)))
+candidates = DetectorLoader.load(settings).detect_tensors(frames, PostProcessing(class_names=("person",)))
 people = candidates.pack(candidates.valid_rows())  # the only wait for the GPU
 crops = roi_align(frames.float(), people.roi_boxes(), output_size=(256, 192), aligned=True)
 batch = candidates.to_batch()  # NumPy DetectionBatch with one host transfer
@@ -103,8 +107,8 @@ Check an intended use against the licensing before loading, with the Hub access 
 
 ```python
 from hugging_face_account import HubSettings
-from license_kit import IntendedUse, License, UsePolicy
-from model_downloader import ModelDownloader
+from license_kit import IntendedUse, License, UseAssessment, UsePolicy
+from model_downloader import ModelDownloader, WeightsSettings
 
 from object_detection import DETECTION_WEIGHTS, DetectorBackend, DetectorSettings
 
@@ -118,23 +122,23 @@ use = IntendedUse(
     is_offered_over_network=False,
 )
 settings = DETECTOR_PRESETS.load("detr/rt_detr/r50vd")
-# settings.build(ModelDownloader(use_policy=UsePolicy(intended_use=use))) raises UseRestrictionError: the COCO and
-# ImageNet terms leave commercial use and redistribution open.
+# DetectorLoader.load(settings, ModelDownloader(use_policy=UsePolicy(intended_use=use))) raises UseRestrictionError: the
+# COCO and ImageNet terms leave commercial use and redistribution open.
 downloader = ModelDownloader(
     hub_settings=HubSettings(is_offline=True), use_policy=UsePolicy(intended_use=use, is_unspecified_accepted=True)
 )
-detector = settings.build(downloader)
-for requirement in detector.use_assessment.requirements:  # attribution of Apache-2.0 and of the COCO annotations
+detector = DetectorLoader.load(settings, downloader)
+# Attribution of Apache-2.0 and of the COCO annotations:
+for requirement in UseAssessment.of(detector.license, use).requirements:
     print(requirement.license.short_title, requirement.obligation)
-print(DETECTION_WEIGHTS.get(settings.weights).origin)
+print(DETECTION_WEIGHTS.get(settings.weights.name).origin)
 
 own = DetectorSettings(
     backend=DetectorBackend.DETR,
     parameters={"family": "d_fine"},
-    weights="checkpoints/helmets",
-    weights_license=License.MIT,
+    weights=WeightsSettings(name="checkpoints/helmets", license=License.MIT),
 )
-detector = own.build(downloader)  # local weights, checked against the license stated
+detector = DetectorLoader.load(own, downloader)  # local weights, checked against the license stated
 ```
 
 Build everything from one [Hydra](https://hydra.cc) config with `DetectionConfig`: each section maps one-to-one onto a dataclass (`detector` onto `DetectorSettings`, `model_downloader` onto `model_downloader.ModelDownloader` with its `hub_settings`, `use_policy` onto `license_kit.UsePolicy`, the downloader's use policy, `visualizer` onto `VisualizerConfig`), built strictly with [DictConfigHandler](https://github.com/ry-yoshida-dev/DictConfigHandler) (a float field needs a float, unknown keys fail). Only `detector` is required; the packaged presets are chosen in the defaults list:
@@ -169,14 +173,14 @@ visualizer:
 import hydra
 from omegaconf import DictConfig
 
-from object_detection import DetectionConfig
+from object_detection import DetectionConfig, DetectorLoader
 
 
 @hydra.main(config_path="conf", config_name="config", version_base=None)
 def main(cfg: DictConfig) -> None:
     config = DetectionConfig.from_config(cfg)
-    detector = config.build()  # the detector, loaded with config.model_downloader
-    visualizer = config.build_visualizer()
+    detector = DetectorLoader.load(config.detector, config.model_downloader)
+    visualizer = config.visualizer.build()
 ```
 
 ```bash
@@ -189,19 +193,26 @@ Export a checkpoint once, then run it on ONNX Runtime:
 ```python
 from pathlib import Path
 
-from object_detection import DetectorExporter, RuntimeKind
+from inference_engine import RuntimeKind, RuntimeSettings
+from model_downloader import WeightsSettings
+from object_detection import DetectorExporter
 
 settings = DETECTOR_PRESETS.load("detr/rf_detr/base")
 DetectorExporter().export(settings, Path("exports/rf_detr_base"))
-detector = dataclasses.replace(settings, weights="exports/rf_detr_base", runtime=RuntimeKind.ONNX).build()
+exported = dataclasses.replace(
+    settings,
+    weights=WeightsSettings(name="exports/rf_detr_base"),
+    execution=RuntimeSettings(runtime=RuntimeKind.ONNX),
+)
+detector = DetectorLoader.load(exported)
 ```
 
-`onnx_runtime` chooses the ONNX Runtime accelerator, which must suit `device` (`auto` follows it), and the options of its providers; e.g. TensorRT with FP16 kernels and a cache for its engines, from a Hydra command line (see [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) for every option):
+`execution.onnx_runtime` chooses the ONNX Runtime accelerator, which must suit `device` (`auto` follows it), and the options of its providers; e.g. TensorRT with FP16 kernels and a cache for its engines, from a Hydra command line (see [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) for every option):
 
 ```bash
-python app.py detector.device=cuda detector.runtime=onnx detector.weights=exports/rf_detr_base \
-    detector.onnx_runtime.accelerator=tensorrt detector.onnx_runtime.tensorrt.is_fp16_enabled=true \
-    detector.onnx_runtime.tensorrt.engine_cache_directory=/var/cache/trt
+python app.py detector.execution.device=cuda detector.execution.runtime=onnx detector.weights.name=exports/rf_detr_base \
+    detector.execution.onnx_runtime.accelerator=tensorrt detector.execution.onnx_runtime.tensorrt.is_fp16_enabled=true \
+    detector.execution.onnx_runtime.tensorrt.engine_cache_directory=/var/cache/trt
 ```
 
 Detect over a directory from the command line, writing one JSON file per image:
@@ -226,4 +237,4 @@ japanese = DetectionVisualizer(DetectionStyle(font_path="NotoSansCJK-Bold.ttc"))
 
 Colors are stable per class (`ColorMode.BY_CLASS`), or differ between the detections of an image with `ColorMode.BY_INSTANCE`. Labels take the first free position of `DetectionStyle.label_placement` around each outline (above-left, then inside, then the other corners), more confident detections first, so they never cover each other.
 
-Catalog weights are downloaded from their publisher and verified against their pinned digests before anything loads them. With `detr`, `transformers` reads them from `safetensors` only; another Hub repository is loaded by `transformers` itself, pinned with `revision` in `parameters`.
+Catalog weights are downloaded from their publisher and verified against their pinned digests before anything loads them. With `detr`, `transformers` reads them from `safetensors` only; another Hub repository is loaded by `transformers` itself, pinned with `weights.revision`, and from a pickle only with `weights.is_pickle_allowed`.

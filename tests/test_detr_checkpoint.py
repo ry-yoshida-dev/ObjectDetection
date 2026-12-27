@@ -5,8 +5,8 @@ import pytest
 from conftest import CheckpointFactory
 from file_downloader import DownloadError
 from hugging_face_account import AccessToken, HubSettings, PretrainedKeywords, SnapshotNotCachedError
-from license_kit import LicenseExpression
-from model_downloader import DownloadedModel, ModelCatalog, ModelDownloader
+from inference_engine import Device, RuntimeSettings
+from model_downloader import DownloadedModel, ModelDownloader, ModelWeights, WeightsSettings
 from model_loader.transformers import TransformersLoader
 from transformers import AutoModelForObjectDetection, PreTrainedModel
 
@@ -17,11 +17,11 @@ from object_detection import (
     DatasetClassSet,
     DetectorBackend,
     DetectorExporter,
+    DetectorLoader,
     DetectorSettings,
-    Device,
+    ObjectDetector,
 )
 from object_detection.backends.detr import DetrFamily
-from object_detection.backends.detr.checkpoint import DetrCheckpointConfig
 
 TOKEN: AccessToken = AccessToken.parse("hf_test_token_not_real")
 DETR: DetectorSettings = DETECTOR_PRESETS.load("detr/detr/resnet_50")
@@ -39,14 +39,14 @@ def test_other_hub_repositories_load_with_the_hub_settings_and_revision(
     monkeypatch.setattr(TransformersLoader, "load_configuration", load_configuration)
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.DETR,
-        parameters={"family": DetrFamily.DETR.value, "revision": "0123abc"},
-        weights="owner/model",
+        parameters={"family": DetrFamily.DETR.value},
+        weights=WeightsSettings(name="owner/model", revision="0123abc"),
     )
     downloader: ModelDownloader = ModelDownloader(
         hub_settings=HubSettings(cache_directory=str(tmp_path)).with_token(TOKEN)
     )
     with pytest.raises(FileNotFoundError, match="owner/model"):
-        settings.build(downloader)
+        DetectorLoader.load(settings, downloader)
     with pytest.raises(FileNotFoundError, match="owner/model"):
         DetectorExporter().export(settings, tmp_path / "export", model_downloader=downloader)
     expected: PretrainedKeywords = PretrainedKeywords(
@@ -64,46 +64,47 @@ def test_catalog_weights_load_from_their_verified_snapshot_folder(
     checkpoint_factory: CheckpointFactory, monkeypatch: pytest.MonkeyPatch, weights: str
 ) -> None:
     snapshot: Path = checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders")
-    requests: list[tuple[ModelCatalog, str]] = []
+    requests: list[ModelWeights] = []
 
-    def resolve(
-        downloader: ModelDownloader,
-        catalog: ModelCatalog,
-        name_or_path: str,
-        *,
-        licensing: LicenseExpression | None = None,
-        companions: tuple[str, ...] = (),
-    ) -> DownloadedModel:
-        del downloader, licensing, companions
-        requests.append((catalog, name_or_path))
+    def download(downloader: ModelDownloader, weights: ModelWeights) -> DownloadedModel:
+        del downloader
+        requests.append(weights)
         return DownloadedModel(
             path=snapshot / "model.safetensors",
             companion_paths=(snapshot / "config.json",),
             directory=snapshot,
-            weights=catalog.get(name_or_path),
-            assessment=None,
+            weights=weights,
+            license=weights.license,
         )
 
-    monkeypatch.setattr(ModelDownloader, "resolve", resolve)
+    monkeypatch.setattr(ModelDownloader, "download", download)
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.DETR,
         parameters={"family": DetrFamily.DETR.value},
-        weights=weights,
+        weights=WeightsSettings(name=weights),
         dataset_class_set=DatasetClassSet.COCO80,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     )
-    assert settings.build().class_set is DatasetClassSet.COCO80.class_type
-    assert requests == [(DETECTION_WEIGHTS, weights)]
+    detector: ObjectDetector = DetectorLoader.load(settings)
+    assert detector.class_set is DatasetClassSet.COCO80.class_type
+    declared: ModelWeights = DETECTION_WEIGHTS.get(weights)
+    assert detector.license == declared.license
+    assert requests == [declared]
 
 
 def test_offline_settings_fail_before_any_request_for_an_uncached_checkpoint(tmp_path: Path) -> None:
     offline: ModelDownloader = ModelDownloader(hub_settings=HubSettings(cache_directory=str(tmp_path), is_offline=True))
     with pytest.raises(SnapshotNotCachedError):
-        DetectorSettings(
-            backend=DetectorBackend.DETR, parameters={"family": DetrFamily.DETR.value}, weights="owner/model"
-        ).build(offline)
+        DetectorLoader.load(
+            DetectorSettings(
+                backend=DetectorBackend.DETR,
+                parameters={"family": DetrFamily.DETR.value},
+                weights=WeightsSettings(name="owner/model"),
+            ),
+            offline,
+        )
     with pytest.raises(DownloadError, match="detr-resnet-50"):
-        DETR.build(offline)
+        DetectorLoader.load(DETR, offline)
 
 
 def test_local_directories_neither_touch_the_hub_nor_the_catalog_nor_resolve_a_token(
@@ -116,14 +117,14 @@ def test_local_directories_neither_touch_the_hub_nor_the_catalog_nor_resolve_a_t
         raise AssertionError("a local checkpoint must not be downloaded")
 
     monkeypatch.setattr(HubSettings, "token", refuse_token)
-    monkeypatch.setattr(ModelDownloader, "resolve", refuse_download)
+    monkeypatch.setattr(ModelDownloader, "download", refuse_download)
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.DETR,
         parameters={"family": DetrFamily.DETR.value},
-        weights=str(checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders")),
-        device=Device.CPU,
+        weights=WeightsSettings(name=str(checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders"))),
+        execution=RuntimeSettings(device=Device.CPU),
     )
-    assert isinstance(settings.build().class_set, CustomClasses)
+    assert isinstance(DetectorLoader.load(settings).class_set, CustomClasses)
 
 
 @pytest.mark.parametrize("family", DetrFamily)
@@ -132,7 +133,6 @@ def test_the_model_class_is_the_one_transformers_chooses(
 ) -> None:
     directory: Path = checkpoint_factory(family, "category_id_coco_placeholders")
     loader: TransformersLoader = TransformersLoader(HubSettings().pretrained_keywords(str(directory)))
-    checkpoint: DetrCheckpointConfig = DetrCheckpointConfig.read(loader)
-    assert checkpoint.family is family
+    family.check_configuration(loader.load_configuration())
     chosen: PreTrainedModel = cast(PreTrainedModel, AutoModelForObjectDetection.from_pretrained(directory))
-    assert type(chosen) is checkpoint.model_class()
+    assert type(chosen) is family.model_class

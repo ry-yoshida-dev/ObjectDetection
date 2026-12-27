@@ -10,13 +10,7 @@ from image_size import ImageSize
 from object_detection_format import Coco80Class
 from PIL import Image
 
-from object_detection import (
-    ClassSet,
-    CustomClass,
-    CustomClasses,
-    DetectionBatch,
-    DetectionResult,
-)
+from object_detection import ClassSet, CustomClass, CustomClasses, DetectionBatch, DetectionResult
 from object_detection.visualization import (
     ColorMode,
     DetectionStyle,
@@ -188,7 +182,7 @@ def test_cjk_class_names_render_with_a_cjk_font() -> None:
 def test_boxes_of_any_format_draw_alike() -> None:
     corners: DetectionResult = make_result()
     xywh: DetectionResult = corners.with_box_format(Box2DFormat.XYWH)
-    assert xywh.box_format is Box2DFormat.XYWH
+    assert xywh.boxes.box_format is Box2DFormat.XYWH
     expected: UInt8Array = np.asarray(DetectionVisualizer(EXACT_STYLE).draw(gray_image(), corners))
     drawn: UInt8Array = np.asarray(DetectionVisualizer(EXACT_STYLE).draw(gray_image(), xywh))
     np.testing.assert_array_equal(drawn, expected)

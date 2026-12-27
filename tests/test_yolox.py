@@ -8,8 +8,10 @@ import numpy as np
 import pytest
 import torch
 from image_size import ImageSize
+from inference_engine import Device, RuntimeKind, RuntimeSettings, TritonProtocol
 from inference_engine.testing import InProcessTritonServer
-from model_downloader import ModelDownloader
+from license_kit import UNDECLARED_LICENSE
+from model_downloader import ModelDownloader, WeightsSettings
 from object_detection_format import Coco80Class
 from PIL import Image
 from scripted_models import ScriptedModel, export_scripted
@@ -19,15 +21,13 @@ from object_detection import (
     DetectionBatch,
     DetectionResult,
     DetectorBackend,
+    DetectorLoader,
     DetectorSettings,
-    Device,
     PostProcessing,
-    RuntimeKind,
-    TritonProtocol,
 )
-from object_detection.backends.yolox import YoloxParameters
-from object_detection.backends.yolox.detector import YoloxDetector
-from object_detection.backends.yolox.grid import YoloxGrid
+from object_detection.backends.onnx_file.yolox.detector import YoloxDetector
+from object_detection.backends.onnx_file.yolox.grid import YoloxGrid
+from object_detection.backends.onnx_file.yolox.parameters import YoloxParameters
 
 INPUT: ImageSize = ImageSize(width=96, height=64)
 CLASS_NAMES: tuple[str, ...] = ("helmet", "vest", "glove")
@@ -56,18 +56,21 @@ def settings(
             "class_names": list(CLASS_NAMES),
             **parameters,
         },
-        weights="model.onnx",
-        runtime=RuntimeKind.ONNX,
-        device=Device.CPU,
-        batch_size=batch_size,
+        weights=WeightsSettings(name="model.onnx"),
         post_processing=post_processing,
+        execution=RuntimeSettings(runtime=RuntimeKind.ONNX, device=Device.CPU, batch_size=batch_size),
     )
 
 
 def detector(checked: DetectorSettings, model: ScriptedModel) -> YoloxDetector:
-    parameters: object = checked.backend_parameters
-    assert isinstance(parameters, YoloxParameters)
-    return YoloxDetector(checked, parameters, model)
+    parameters: YoloxParameters = YoloxParameters.from_settings(checked)
+    return YoloxDetector(
+        settings=checked,
+        class_set=parameters.class_set(checked),
+        parameters=parameters,
+        model=model,
+        license=UNDECLARED_LICENSE,
+    )
 
 
 def random_predictions(image_count: int) -> torch.Tensor:
@@ -223,11 +226,9 @@ def onnx_settings(weights: Path) -> DetectorSettings:
     return DetectorSettings(
         backend=DetectorBackend.YOLOX,
         parameters={"input_width": 32, "input_height": 32, "triton_model_name": "yolox"},
-        weights=str(weights),
+        weights=WeightsSettings(name=str(weights)),
         dataset_class_set=DatasetClassSet.COCO80,
-        runtime=RuntimeKind.ONNX,
-        device=Device.CPU,
-        batch_size=1,
+        execution=RuntimeSettings(runtime=RuntimeKind.ONNX, device=Device.CPU, batch_size=1),
     )
 
 
@@ -250,7 +251,7 @@ def assert_car(batch: DetectionBatch) -> None:
 
 def test_an_onnx_file_is_run(onnx_file: Path) -> None:
     images: list[Image.Image] = [Image.new("RGB", (64, 64)), Image.new("RGB", (32, 32))]
-    assert_car(onnx_settings(onnx_file).build().detect_images(images))
+    assert_car(DetectorLoader.load(onnx_settings(onnx_file)).detect_images(images))
 
 
 def test_a_triton_server_runs_the_same_file(onnx_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -260,16 +261,15 @@ def test_a_triton_server_runs_the_same_file(onnx_file: Path, monkeypatch: pytest
     checked: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.YOLOX,
         parameters={"input_width": 32, "input_height": 32, "triton_model_name": "yolox"},
-        weights="yolox-nano",
+        weights=WeightsSettings(name="yolox-nano"),
         dataset_class_set=DatasetClassSet.COCO80,
-        runtime=RuntimeKind.TRITON,
-        batch_size=1,
+        execution=RuntimeSettings(runtime=RuntimeKind.TRITON, batch_size=1),
     )
     images: list[Image.Image] = [Image.new("RGB", (64, 64)), Image.new("RGB", (32, 32))]
-    assert_car(checked.build(ModelDownloader()).detect_images(images))
+    assert_car(DetectorLoader.load(checked, ModelDownloader()).detect_images(images))
     assert set(server.requests) == {"yolox"}
 
 
 def test_a_missing_file_is_reported(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="neither weights of the catalog nor an existing path"):
-        onnx_settings(tmp_path / "missing.onnx").build()
+        DetectorLoader.load(onnx_settings(tmp_path / "missing.onnx"))

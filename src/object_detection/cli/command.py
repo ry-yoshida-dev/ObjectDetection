@@ -10,16 +10,18 @@ from typing import ClassVar, TextIO
 from geometry import Box2DFormat
 from hugging_face_account import HubSettings
 from image_container import Extention, HighBitDepth, ImageFormat, ImageIterator
-from inference_engine import Device, Precision, RuntimeKind
-from model_downloader import ModelDownloader
+from inference_engine import Device, Precision, RuntimeKind, RuntimeSettings
+from model_downloader import ModelDownloader, WeightsSettings
 from omegaconf import OmegaConf
 
 from ..backends import DetectorBackend
+from ..backends.detector import ObjectDetector
+from ..backends.loader import DetectorLoader
 from ..classes import DatasetClassSet
-from ..post_processing import PostProcessing
-from ..presets import DETECTOR_PRESETS
-from ..result.arrays import DetectionBatch
-from ..settings import DetectorSettings
+from ..results.arrays import DetectionBatch
+from ..settings.detector import DetectorSettings
+from ..settings.post_processing import PostProcessing
+from ..settings.presets import DETECTOR_PRESETS
 
 
 class DetectCommand:
@@ -28,15 +30,16 @@ class DetectCommand:
 
     Settings come from a packaged preset (``--preset detr/d_fine/medium_coco``), a YAML file in the preset format
     (``--config``) or weights with their backend (``--weights``, ``--backend detr``, ``--parameters family=d_fine`` and
-    optionally ``--dataset-class-set`` and ``--runtime``); the other options override them. Each image gets
-    ``<stem>.json`` in the output directory, stating the dataset of the classes (``null`` for a model trained on its
-    own) and the ``box_format`` of the boxes (the detector's own unless ``--box-format`` asks for another), and listing
-    every detection with its box in absolute pixels, confidence, class name, class index (``Coco80Class`` for COCO) and
-    dataset category id (``Coco90Class``). Weights are fetched with the token of ``HF_TOKEN`` or the stored login, those
-    of the catalog at their pinned revision and verified against their digests; ``--hub-cache-directory`` and
-    ``--offline`` choose the cache and forbid requests. Images are read one mini-batch at a time, upright as their EXIF
-    orientation says; files that cannot be used are reported on the error stream and skipped. Invalid arguments are
-    reported before the model is loaded.
+    optionally ``--revision``, ``--dataset-class-set`` and ``--runtime``); the other options override them. Each image
+    gets ``<stem>.json`` in the output directory, stating the dataset of the classes (``null`` for a model trained on
+    its own) and the ``box_format`` of the boxes (the detector's own unless ``--box-format`` asks for another), and
+    listing every detection with its box in absolute pixels, confidence, class name, class index (``Coco80Class`` for
+    COCO) and dataset category id (``Coco90Class``). Weights are fetched with the token of ``HF_TOKEN`` or
+    the stored login, those of the catalog at their pinned revision and verified against their digests;
+    ``--hub-cache-directory`` and ``--offline`` choose the cache and forbid requests. Images are read one
+    mini-batch at a time, upright as their EXIF orientation says; files that cannot be used are reported on the
+    error stream and skipped. Invalid arguments and weights that cannot be loaded are reported before the output
+    directory is made.
 
     Installed as the ``object-detect`` script.
     """
@@ -80,7 +83,8 @@ class DetectCommand:
         Raises
         ------
         SystemExit
-            If the arguments are invalid, e.g. a missing path, an unknown preset or invalid settings.
+            If the arguments are invalid, e.g. a missing path, an unknown preset or invalid settings, or the weights
+            cannot be loaded.
         """
         parser: argparse.ArgumentParser = cls._parser()
         namespace: argparse.Namespace = parser.parse_args(arguments)
@@ -98,6 +102,16 @@ class DetectCommand:
             nms_iou_threshold: float | None = namespace.nms_iou_threshold
             if nms_iou_threshold is not None and not 0.0 <= nms_iou_threshold <= 1.0:
                 raise ValueError(f"--nms-iou-threshold must be in [0, 1]. got {nms_iou_threshold}")
+            hub_cache_directory: Path | None = namespace.hub_cache_directory
+            detector: ObjectDetector = DetectorLoader.load(
+                settings,
+                ModelDownloader(
+                    hub_settings=HubSettings(
+                        cache_directory=None if hub_cache_directory is None else str(hub_cache_directory),
+                        is_offline=bool(namespace.offline),
+                    )
+                ),
+            )
         except (OSError, KeyError, TypeError, ValueError) as error:
             parser.error(str(error.args[0]) if error.args else repr(error))
         output_directory: Path = namespace.output_directory
@@ -109,15 +123,8 @@ class DetectCommand:
             is_unreadable_skipped=True,
             warnings=warnings,
         )
-        hub_cache_directory: Path | None = namespace.hub_cache_directory
-        model_downloader: ModelDownloader = ModelDownloader(
-            hub_settings=HubSettings(
-                cache_directory=None if hub_cache_directory is None else str(hub_cache_directory),
-                is_offline=bool(namespace.offline),
-            )
-        )
         box_format: Box2DFormat | None = namespace.box_format
-        for detected in settings.build(model_downloader).iter_detect_batches(images):
+        for detected in detector.iter_detect_batches(images):
             batch: DetectionBatch = (
                 detected
                 if nms_iou_threshold is None
@@ -150,6 +157,7 @@ class DetectCommand:
             "--weights",
             help="catalog weights, or others in a form --backend takes, such as a local file; needs --backend",
         )
+        parser.add_argument("--revision", help="branch, tag or commit of the Hub repository --weights names")
         parser.add_argument(
             "--backend", type=DetectorBackend, choices=list(DetectorBackend), help="implementation running --weights"
         )
@@ -197,13 +205,16 @@ class DetectCommand:
         if sum(source is not None for source in sources) != 1:
             parser.error("exactly one of --preset, --config or --weights is required.")
         weights_options: list[object] = [
+            namespace.revision,
             namespace.backend,
             namespace.parameters,
             namespace.dataset_class_set,
             namespace.runtime,
         ]
         if namespace.weights is None and any(option is not None for option in weights_options):
-            parser.error("--backend, --parameters, --dataset-class-set and --runtime only apply to --weights.")
+            parser.error(
+                "--revision, --backend, --parameters, --dataset-class-set and --runtime only apply to --weights."
+            )
         settings: DetectorSettings
         if namespace.preset is not None:
             settings = DETECTOR_PRESETS.load(namespace.preset)
@@ -216,10 +227,13 @@ class DetectCommand:
             settings = DetectorSettings(
                 backend=namespace.backend,
                 parameters={str(name): value for name, value in OmegaConf.from_dotlist(assignments).items()},
-                weights=str(namespace.weights),
+                weights=WeightsSettings(name=str(namespace.weights), revision=namespace.revision),
                 dataset_class_set=namespace.dataset_class_set,
-                runtime=RuntimeKind.PYTORCH if namespace.runtime is None else namespace.runtime,
+                execution=RuntimeSettings(
+                    runtime=RuntimeKind.PYTORCH if namespace.runtime is None else namespace.runtime
+                ),
             )
+        execution: RuntimeSettings = settings.execution
         post_processing: PostProcessing = settings.post_processing
         post_processing = replace(
             post_processing,
@@ -234,9 +248,12 @@ class DetectCommand:
         return replace(
             settings,
             post_processing=post_processing,
-            batch_size=settings.batch_size if namespace.batch_size is None else namespace.batch_size,
-            device=settings.device if namespace.device is None else namespace.device,
-            precision=settings.precision if namespace.precision is None else namespace.precision,
+            execution=replace(
+                execution,
+                batch_size=execution.batch_size if namespace.batch_size is None else namespace.batch_size,
+                device=execution.device if namespace.device is None else namespace.device,
+                precision=execution.precision if namespace.precision is None else namespace.precision,
+            ),
         )
 
     @staticmethod
@@ -244,7 +261,7 @@ class DetectCommand:
         paths: Sequence[str], batch: DetectionBatch, dataset: DatasetClassSet | None, box_format: Box2DFormat | None
     ) -> list[dict[str, object]]:
         # Every field is converted and listed once for the whole mini-batch, then cut into the rows of each image.
-        written_format: Box2DFormat = batch.box_format if box_format is None else box_format
+        written_format: Box2DFormat = batch.boxes.box_format if box_format is None else box_format
         written: DetectionBatch = batch.with_box_format(written_format)
         columns: list[tuple[str, list[object]]] = [
             ("class_name", list(written.class_names)),

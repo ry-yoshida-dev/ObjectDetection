@@ -2,16 +2,16 @@
 
 from model_downloader import ModelWeights
 
-from .tables.conditional_detr import CONDITIONAL_DETR_WEIGHTS
-from .tables.d_fine import D_FINE_WEIGHTS
-from .tables.dab_detr import DAB_DETR_WEIGHTS
-from .tables.deformable_detr import DEFORMABLE_DETR_WEIGHTS
-from .tables.detr import ORIGINAL_DETR_WEIGHTS
-from .tables.lw_detr import LW_DETR_WEIGHTS
-from .tables.rf_detr import RF_DETR_WEIGHTS
-from .tables.rt_detr import RT_DETR_WEIGHTS
-from .tables.rt_detr_v2 import RT_DETR_V2_WEIGHTS
-from .tables.yolos import YOLOS_WEIGHTS
+from .conditional_detr import CONDITIONAL_DETR_WEIGHTS
+from .d_fine import D_FINE_WEIGHTS
+from .dab_detr import DAB_DETR_WEIGHTS
+from .deformable_detr import DEFORMABLE_DETR_WEIGHTS
+from .detr import ORIGINAL_DETR_WEIGHTS
+from .lw_detr import LW_DETR_WEIGHTS
+from .rf_detr import RF_DETR_WEIGHTS
+from .rt_detr import RT_DETR_WEIGHTS
+from .rt_detr_v2 import RT_DETR_V2_WEIGHTS
+from .yolos import YOLOS_WEIGHTS
 
 DETR_WEIGHTS: tuple[ModelWeights, ...] = (
     *D_FINE_WEIGHTS,

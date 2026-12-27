@@ -16,7 +16,7 @@ from image_drawing import (
 from image_size import ImageSize
 from PIL import Image
 
-from ..result.arrays import DetectionResult
+from ..results.arrays import DetectionResult
 from .color_mode import ColorMode
 from .style import DetectionStyle
 

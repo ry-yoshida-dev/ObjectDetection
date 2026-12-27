@@ -6,7 +6,7 @@ import torch
 from PIL import Image
 from transformers.image_processing_utils import BaseImageProcessor
 
-from .tensor_name import DetrTensorName
+from .module import DetrModule
 
 
 @dataclass(frozen=True, eq=False)
@@ -46,7 +46,7 @@ class DetrPixelBatch:
         cls,
         processor: BaseImageProcessor,
         images: Sequence[Image.Image] | Sequence[torch.Tensor],
-        device: torch.device | None,
+        device: torch.device,
     ) -> list["DetrPixelBatch"]:
         """
         Process images and group them by processed size.
@@ -60,9 +60,8 @@ class DetrPixelBatch:
             Image processor of the checkpoint.
         images : Sequence[Image.Image] | Sequence[torch.Tensor]
             RGB PIL images, or ``uint8`` tensors of shape (3, H, W).
-        device : torch.device | None
-            Device to process on, e.g. the one the model runs on; None keeps tensors where they are and processes PIL
-            images on the CPU.
+        device : torch.device
+            Device to process on, the one of the model.
 
         Returns
         -------
@@ -93,7 +92,7 @@ class DetrPixelBatch:
     def _process(
         processor: BaseImageProcessor,
         images: list[Image.Image | torch.Tensor],
-        device: torch.device | None,
+        device: torch.device,
     ) -> torch.Tensor:
         pil_images: list[Image.Image] = [image for image in images if isinstance(image, Image.Image)]
         tensors: list[torch.Tensor] = [image for image in images if isinstance(image, torch.Tensor)]
@@ -101,6 +100,6 @@ class DetrPixelBatch:
             raise TypeError("images must be all PIL images or all tensors.")
         batch: list[Image.Image] | list[torch.Tensor] = pil_images if pil_images else tensors
         pixel_values: torch.Tensor = processor(images=batch, return_tensors="pt", device=device)[
-            DetrTensorName.PIXEL_VALUES
+            DetrModule.PIXEL_VALUES
         ]
         return pixel_values

@@ -2,44 +2,28 @@
 Closed-set object detection behind one interface, with classes mapped onto the class sets of public datasets.
 
 Class sets, the weights catalog, the backend names and NumPy result types import without ``torch``; the names that need
-it (settings, detectors, presets, the one-config entry, device-resident results and the runtime options of
-``inference_engine``) and the visualization names, which need OpenCV through ``image_drawing``, are imported on first
-access. The enums of the classes, such as ``Coco80Class``, are in ``object_detection_format``.
+it (settings, detectors, their loader, presets, configuration files and device-resident results) and the visualization
+names, which need OpenCV through ``image_drawing``, are imported on first access. The enums of the classes, such as
+``Coco80Class``, are in ``object_detection_format``, and how a detector runs is in ``inference_engine``.
 """
 
 from importlib import import_module
 from typing import TYPE_CHECKING
 
-from image_size import ImageSize
-
 from .backends import DetectorBackend
+from .backends.weights import DETECTION_WEIGHTS
 from .classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
-from .post_processing import PostProcessing
-from .result import Detection, DetectionBatch, DetectionResult
-from .weights import DETECTION_WEIGHTS
+from .results import Detection, DetectionBatch, DetectionResult
+from .settings.post_processing import PostProcessing
 
 if TYPE_CHECKING:
-    from image_container import ImageInput
-    from inference_engine import (
-        CoreMLOptions,
-        CudaOptions,
-        Device,
-        OnnxAccelerator,
-        OnnxExecutionProvider,
-        OnnxRuntimeOptions,
-        Precision,
-        RuntimeKind,
-        TensorRTOptions,
-        TritonModelConfig,
-        TritonProtocol,
-    )
-
-    from .config import DetectionConfig
-    from .detector import ObjectDetector
+    from .backends.detector import ObjectDetector
+    from .backends.loader import DetectorLoader
     from .export import DetectorExporter
-    from .presets import DETECTOR_PRESETS
-    from .result.tensors import DetectionTensors, PackedDetectionTensors
-    from .settings import DetectorSettings
+    from .results.tensors import DetectionTensors, PackedDetectionTensors
+    from .settings.config_file import DetectionConfig
+    from .settings.detector import DetectorSettings
+    from .settings.presets import DETECTOR_PRESETS
     from .visualization import (
         ColorMode,
         DetectionStyle,
@@ -52,25 +36,14 @@ if TYPE_CHECKING:
     )
 
 _LAZY_MODULES: dict[str, str] = {
-    "CoreMLOptions": "inference_engine",
-    "CudaOptions": "inference_engine",
-    "Device": "inference_engine",
-    "OnnxAccelerator": "inference_engine",
-    "OnnxExecutionProvider": "inference_engine",
-    "OnnxRuntimeOptions": "inference_engine",
-    "Precision": "inference_engine",
-    "RuntimeKind": "inference_engine",
-    "TensorRTOptions": "inference_engine",
-    "TritonModelConfig": "inference_engine",
-    "TritonProtocol": "inference_engine",
-    "DetectionConfig": f"{__name__}.config",
+    "DetectionConfig": f"{__name__}.settings.config_file",
     "DetectorExporter": f"{__name__}.export",
-    "ObjectDetector": f"{__name__}.detector",
-    "DETECTOR_PRESETS": f"{__name__}.presets",
-    "ImageInput": "image_container",
-    "DetectorSettings": f"{__name__}.settings",
-    "DetectionTensors": f"{__name__}.result.tensors",
-    "PackedDetectionTensors": f"{__name__}.result.tensors",
+    "DetectorLoader": f"{__name__}.backends.loader",
+    "ObjectDetector": f"{__name__}.backends.detector",
+    "DETECTOR_PRESETS": f"{__name__}.settings.presets",
+    "DetectorSettings": f"{__name__}.settings.detector",
+    "DetectionTensors": f"{__name__}.results.tensors",
+    "PackedDetectionTensors": f"{__name__}.results.tensors",
     "ColorMode": f"{__name__}.visualization",
     "DetectionStyle": f"{__name__}.visualization",
     "DetectionVisualizer": f"{__name__}.visualization",
@@ -91,9 +64,8 @@ def __getattr__(name: str) -> object:
 __all__ = [
     "DETECTION_WEIGHTS",
     "DETECTOR_PRESETS",
+    "ClassSet",
     "ColorMode",
-    "CoreMLOptions",
-    "CudaOptions",
     "CustomClass",
     "CustomClasses",
     "DatasetClassSet",
@@ -106,25 +78,14 @@ __all__ = [
     "DetectionVisualizer",
     "DetectorBackend",
     "DetectorExporter",
+    "DetectorLoader",
     "DetectorSettings",
-    "Device",
     "DrawOrder",
-    "ImageInput",
-    "ImageSize",
     "LabelFormat",
-    "ClassSet",
     "ObjectDetector",
-    "OnnxAccelerator",
-    "OnnxExecutionProvider",
-    "OnnxRuntimeOptions",
     "PackedDetectionTensors",
     "PostProcessing",
-    "Precision",
     "ReferenceLength",
-    "RuntimeKind",
     "ScaledLength",
-    "TensorRTOptions",
-    "TritonModelConfig",
-    "TritonProtocol",
     "VisualizerConfig",
 ]

@@ -8,15 +8,13 @@ Runs DETR and its successors (D-FINE, RF-DETR, RT-DETR, RT-DETRv2, LW-DETR, Defo
 
 | Component | Description |
 | --------- | ----------- |
-| [family.py](./family.py) | `DetrFamily`, the model families. |
-| [parameters.py](./parameters.py) | `DetrParameters`, the `parameters` section of the settings: family and Hub revision. |
+| [family.py](./family.py) | `DetrFamily`, the model families, each with its `transformers` class and how it scores classes. |
+| [parameters.py](./parameters.py) | `DetrParameters`, the `parameters` section of the settings: the family, checked when the detector is loaded. |
 | [detector.py](./detector.py) | `DetrDetector`, which loads a checkpoint or an export and detects with it. |
 | [pixel_batch.py](./pixel_batch.py) | `DetrPixelBatch`, images resized to one size, which run together. |
 | [module.py](./module.py) | `DetrModule`, the model reduced to the tensors detection needs, for PyTorch and for export. |
-| [tensor_name.py](./tensor_name.py) | `DetrTensorName`, the names of those tensors. |
+| [label_columns.py](./label_columns.py) | `DetrLabelColumns`, the class each output column of a checkpoint scores. |
 | [query_decoder.py](./query_decoder.py) | `DetrQueryDecoder`, which turns the logits and boxes of the queries into detections. |
-| [class_scoring.py](./class_scoring.py) | `DetrClassScoring`, how a family turns logits into confidences: sigmoid or softmax. |
-| [checkpoint/](./checkpoint/README.md) | Reading of checkpoints. |
 | [export/](./export/README.md) | Export of checkpoints to ONNX and Triton. |
 | [weights/](./weights/README.md) | The published checkpoints the presets name. |
 
@@ -26,8 +24,8 @@ Runs DETR and its successors (D-FINE, RF-DETR, RT-DETR, RT-DETRv2, LW-DETR, Defo
 settings = DetectorSettings(
     backend=DetectorBackend.DETR,
     parameters={"family": "rt_detr"},
-    weights="checkpoints/helmets",  # a local directory, a Hub repository or catalog weights
-    weights_license=License.MIT,
+    # A local directory, a Hub repository or catalog weights.
+    weights=WeightsSettings(name="checkpoints/helmets", license=License.MIT),
 )
-detector = settings.build()
+detector = DetectorLoader.load(settings)
 ```

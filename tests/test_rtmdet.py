@@ -1,6 +1,9 @@
 import numpy as np
 import pytest
 import torch
+from inference_engine import Device, RuntimeKind, RuntimeSettings
+from license_kit import UNDECLARED_LICENSE
+from model_downloader import WeightsSettings
 from object_detection_format import PersonClass
 from PIL import Image
 from scripted_models import ScriptedModel
@@ -12,12 +15,10 @@ from object_detection import (
     DetectionResult,
     DetectorBackend,
     DetectorSettings,
-    Device,
     PostProcessing,
-    RuntimeKind,
 )
-from object_detection.backends.rtmdet import RtmdetParameters
-from object_detection.backends.rtmdet.detector import RtmdetDetector
+from object_detection.backends.onnx_file.parameters import OnnxParameters
+from object_detection.backends.onnx_file.rtmdet.detector import RtmdetDetector
 
 # mean and std of the data_preprocessor in configs/rtmdet/rtmdet_l_8xb32-300e_coco.py of mmdetection, for BGR.
 MEAN: tuple[float, float, float] = (103.53, 116.28, 123.675)
@@ -28,16 +29,18 @@ def detector(model: ScriptedModel, post_processing: PostProcessing) -> RtmdetDet
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.RTMDET,
         parameters={"input_width": 64, "input_height": 64},
-        weights="model.onnx",
+        weights=WeightsSettings(name="model.onnx"),
         dataset_class_set=DatasetClassSet.PERSON,
-        runtime=RuntimeKind.ONNX,
-        device=Device.CPU,
-        batch_size=2,
         post_processing=post_processing,
+        execution=RuntimeSettings(runtime=RuntimeKind.ONNX, device=Device.CPU, batch_size=2),
     )
-    parameters: object = settings.backend_parameters
-    assert isinstance(parameters, RtmdetParameters)
-    return RtmdetDetector(settings, parameters, model)
+    return RtmdetDetector(
+        settings=settings,
+        class_set=PersonClass,
+        parameters=OnnxParameters.from_settings(settings),
+        model=model,
+        license=UNDECLARED_LICENSE,
+    )
 
 
 def outputs(rows: list[list[list[float]]]) -> dict[str, torch.Tensor]:

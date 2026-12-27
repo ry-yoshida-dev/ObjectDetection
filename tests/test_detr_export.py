@@ -6,8 +6,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 from conftest import CheckpointFactory, coco_labels_of
-from inference_engine import OnnxExportSettings
+from inference_engine import (
+    Device,
+    OnnxAccelerator,
+    OnnxExportSettings,
+    OnnxRuntimeOptions,
+    RuntimeKind,
+    RuntimeSettings,
+    TritonProtocol,
+)
 from inference_engine.testing import InProcessTritonServer
+from model_downloader import WeightsSettings
 from PIL import Image
 
 from object_detection import (
@@ -15,13 +24,9 @@ from object_detection import (
     DetectionResult,
     DetectorBackend,
     DetectorExporter,
+    DetectorLoader,
     DetectorSettings,
-    Device,
-    OnnxAccelerator,
-    OnnxRuntimeOptions,
     PostProcessing,
-    RuntimeKind,
-    TritonProtocol,
 )
 from object_detection.backends.detr import DetrFamily
 from object_detection.backends.detr.export import DetrExportManifest
@@ -40,10 +45,10 @@ def torch_settings(directory: Path, family: DetrFamily) -> DetectorSettings:
     return DetectorSettings(
         backend=DetectorBackend.DETR,
         parameters={"family": family.value},
-        weights=str(directory),
+        weights=WeightsSettings(name=str(directory)),
         dataset_class_set=DatasetClassSet.COCO80,
-        device=Device.CPU,
         post_processing=PostProcessing(confidence_threshold=0.0, max_detections=6),
+        execution=RuntimeSettings(device=Device.CPU),
     )
 
 
@@ -77,11 +82,16 @@ def test_onnx_detector_matches_the_pytorch_detector(
         assert (directory / name).is_file()
     onnx_settings: DetectorSettings = dataclasses.replace(
         settings,
-        weights=str(directory),
-        runtime=RuntimeKind.ONNX,
-        onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU),
+        weights=WeightsSettings(name=str(directory)),
+        execution=dataclasses.replace(
+            settings.execution,
+            runtime=RuntimeKind.ONNX,
+            onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU),
+        ),
     )
-    assert_same_detections(onnx_settings.build().detect_images(IMAGES), settings.build().detect_images(IMAGES))
+    assert_same_detections(
+        DetectorLoader.load(onnx_settings).detect_images(IMAGES), DetectorLoader.load(settings).detect_images(IMAGES)
+    )
 
 
 @pytest.mark.parametrize("protocol", list(TritonProtocol))
@@ -99,9 +109,15 @@ def test_triton_detector_matches_the_pytorch_detector(
     )
     monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())
     triton_settings: DetectorSettings = dataclasses.replace(
-        settings, weights=str(tmp_path), runtime=RuntimeKind.TRITON, triton_url=URL, triton_protocol=protocol
+        settings,
+        weights=WeightsSettings(name=str(tmp_path)),
+        execution=dataclasses.replace(
+            settings.execution, runtime=RuntimeKind.TRITON, triton_url=URL, triton_protocol=protocol
+        ),
     )
-    assert_same_detections(triton_settings.build().detect_images(IMAGES), settings.build().detect_images(IMAGES))
+    assert_same_detections(
+        DetectorLoader.load(triton_settings).detect_images(IMAGES), DetectorLoader.load(settings).detect_images(IMAGES)
+    )
     assert set(server.requests) == {"rf_detr_detector"}
 
 
@@ -110,14 +126,19 @@ def test_exports_load_with_their_own_runtime_and_family_only(onnx_exports: dict[
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.DETR,
         parameters={"family": DetrFamily.DETR.value},
-        weights=str(directory),
-        runtime=RuntimeKind.TRITON,
-        triton_url=URL,
+        weights=WeightsSettings(name=str(directory)),
+        execution=RuntimeSettings(runtime=RuntimeKind.TRITON, triton_url=URL),
     )
     with pytest.raises(ValueError, match="exported for runtime"):
-        settings.build()
+        DetectorLoader.load(settings)
     with pytest.raises(ValueError, match="exported from a detr checkpoint"):
-        dataclasses.replace(settings, parameters={"family": "yolos"}, runtime=RuntimeKind.ONNX).build()
+        DetectorLoader.load(
+            dataclasses.replace(
+                settings,
+                parameters={"family": "yolos"},
+                execution=dataclasses.replace(settings.execution, runtime=RuntimeKind.ONNX),
+            )
+        )
 
 
 def test_unverified_families_and_exports_are_not_exported(
@@ -129,12 +150,29 @@ def test_unverified_families_and_exports_are_not_exported(
     with pytest.raises(ValueError, match="cannot be exported"):
         DetectorExporter().export(settings, tmp_path)
     with pytest.raises(ValueError, match="runtime"):
-        DetectorExporter().export(dataclasses.replace(settings, runtime=RuntimeKind.ONNX), tmp_path)
+        DetectorExporter().export(
+            dataclasses.replace(settings, execution=dataclasses.replace(settings.execution, runtime=RuntimeKind.ONNX)),
+            tmp_path,
+        )
+
+
+def test_checkpoints_whose_export_could_not_be_loaded_are_refused(
+    checkpoint_factory: CheckpointFactory, tmp_path: Path
+) -> None:
+    directory: Path = checkpoint_factory(DetrFamily.DETR, "category_id_coco_placeholders")
+    settings: DetectorSettings = dataclasses.replace(
+        torch_settings(directory, DetrFamily.DETR), dataset_class_set=DatasetClassSet.OBJECTS365
+    )
+    with pytest.raises(ValueError, match="match the classes of objects365 neither"):
+        DetectorExporter().export(settings, tmp_path / "export")
+    assert not (tmp_path / "export").exists()
 
 
 def test_backends_without_checkpoints_to_export_are_refused(tmp_path: Path) -> None:
     settings: DetectorSettings = DetectorSettings(
-        backend=DetectorBackend.ULTRALYTICS, weights="yolo26n.pt", dataset_class_set=DatasetClassSet.COCO80
+        backend=DetectorBackend.ULTRALYTICS,
+        weights=WeightsSettings(name="yolo26n.pt"),
+        dataset_class_set=DatasetClassSet.COCO80,
     )
     with pytest.raises(ValueError, match="backend ultralytics cannot be exported"):
         DetectorExporter().export(settings, tmp_path / "export")

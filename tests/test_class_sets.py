@@ -6,12 +6,7 @@ import numpy as np
 import pytest
 from object_detection_format import Coco80Class, Coco90Class, Objects365Class
 
-from object_detection import (
-    ClassSet,
-    CustomClass,
-    CustomClasses,
-    DatasetClassSet,
-)
+from object_detection import ClassSet, CustomClass, CustomClasses, DatasetClassSet
 
 type ClassRow = tuple[int, int, str, list[str]]
 """Index, category id, label and aliases of one class, as this package published them before its classes were enums."""

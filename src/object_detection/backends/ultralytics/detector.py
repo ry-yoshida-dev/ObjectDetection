@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 import numpy as np
@@ -9,16 +10,15 @@ from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
 from inference_engine import HostDownload, HostUpload, Precision, TensorRowGroups, TorchRuntime
-from license_kit import UseAssessment
 from model_downloader import DownloadedModel, ModelDownloader
 from PIL import Image
 
 from ...classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
-from ...detector import ObjectDetector
-from ...post_processing import PostProcessing
-from ...result.tensors import DetectionTensors, PackedDetectionTensors
-from ...settings import DetectorSettings
-from ...weights import DETECTION_WEIGHTS
+from ...results.tensors import DetectionTensors, PackedDetectionTensors
+from ...settings.detector import DetectorSettings
+from ...settings.post_processing import PostProcessing
+from ..detector import ObjectDetector
+from ..weights import DETECTION_WEIGHTS
 from .library import UltralyticsLibrary
 from .parameters import UltralyticsParameters
 
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from ultralytics.engine.results import Boxes
 
 
+@dataclass(frozen=True, eq=False, kw_only=True)
 class UltralyticsDetector(ObjectDetector):
     """
     Detector of the ``ultralytics`` backend.
@@ -34,48 +35,36 @@ class UltralyticsDetector(ObjectDetector):
     The Ultralytics library does everything from letterboxing to non-maximum suppression, which this class only asks
     for and puts into the result types. Every image fills the whole input size, whatever the others of its batch, so
     the detections of an image do not depend on them.
+
+    Attributes
+    ----------
+    parameters : UltralyticsParameters
+        Parameters of the settings.
+    model : YOLO
+        Loaded model.
+    runtime : TorchRuntime
+        Device the library runs the model on.
     """
 
-    def __init__(
-        self,
-        settings: DetectorSettings,
-        parameters: UltralyticsParameters,
-        model: YOLO,
-        *,
-        use_assessment: UseAssessment | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-        settings : DetectorSettings
-            Settings of the backend.
-        parameters : UltralyticsParameters
-            Parameters of the settings.
-        model : YOLO
-            Loaded model.
-        use_assessment : UseAssessment | None
-            Assessment of the intended use the weights were loaded for, or None when no use policy was checked.
+    parameters: UltralyticsParameters
+    model: YOLO
+    runtime: TorchRuntime
 
-        Raises
-        ------
-        ValueError
-            If the model does not detect boxes, or its classes are not those of ``settings.dataset_class_set``.
-        KeyError
-            If ``settings.post_processing`` names a class the class set lacks.
+    @property
+    @override
+    def device(self) -> torch.device:
         """
-        super().__init__(settings, use_assessment=use_assessment)
-        if model.task != "detect":
-            raise ValueError(f"{settings.weights} is a model for the task {model.task}, not for detection.")
-        self._parameters: UltralyticsParameters = parameters
-        self._model: YOLO = model
-        self._class_set: ClassSet = self._classes(model.names, settings.dataset_class_set)
-        self._device: torch.device = TorchRuntime(settings.device, settings.precision).device
-        self.class_indices_of(settings.post_processing)
+        The CPU, since the library prepares the images on the host, whatever device the model runs on.
+
+        Returns
+        -------
+        torch.device
+            The CPU.
+        """
+        return torch.device("cpu")
 
     @classmethod
-    def load(
-        cls, settings: DetectorSettings, parameters: UltralyticsParameters, model_downloader: ModelDownloader
-    ) -> UltralyticsDetector:
+    def load(cls, settings: DetectorSettings, model_downloader: ModelDownloader) -> UltralyticsDetector:
         """
         Load the file ``settings.weights`` names.
 
@@ -84,44 +73,41 @@ class UltralyticsDetector(ObjectDetector):
         Parameters
         ----------
         settings : DetectorSettings
-            Weights, runtime, class set, post-processing and batching.
-        parameters : UltralyticsParameters
-            Parameters of the settings.
+            Settings with ``backend: ultralytics``.
         model_downloader : ModelDownloader
             Downloader with its use policy.
 
         Returns
         -------
         UltralyticsDetector
-            Detector with the assessment of the intended use.
+            Loaded detector.
 
         Raises
         ------
+        ValueError
+            If the backend cannot run the settings, the model does not detect boxes, or its classes are not those of
+            ``settings.dataset_class_set``.
         ModuleNotFoundError
             If the extra ``ultralytics`` is not installed.
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         FileNotFoundError
-            If ``settings.weights`` is neither catalog weights nor a file.
+            If ``settings.weights.name`` is neither catalog weights nor a file.
         """
+        parameters: UltralyticsParameters = UltralyticsParameters.from_settings(settings)
         model_type: type[YOLO] = UltralyticsLibrary.model_type()
-        downloaded: DownloadedModel = model_downloader.resolve(
-            DETECTION_WEIGHTS, settings.weights, licensing=settings.weights_license
+        downloaded: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
+        model: YOLO = model_type(downloaded.path)
+        if model.task != "detect":
+            raise ValueError(f"{settings.weights.name} is a model for the task {model.task}, not for detection.")
+        return cls(
+            settings=settings,
+            class_set=cls._classes(model.names, settings.dataset_class_set),
+            parameters=parameters,
+            model=model,
+            runtime=TorchRuntime(settings.execution.device, settings.execution.precision),
+            license=downloaded.license,
         )
-        return cls(settings, parameters, model_type(downloaded.path), use_assessment=downloaded.assessment)
-
-    @property
-    @override
-    def class_set(self) -> ClassSet:
-        """
-        Class set the classes of every detection belong to.
-
-        Returns
-        -------
-        ClassSet
-            The classes of ``dataset_class_set``, else those the file names.
-        """
-        return self._class_set
 
     @staticmethod
     def _classes(names: Mapping[int, str], dataset: DatasetClassSet | None) -> ClassSet:
@@ -148,16 +134,16 @@ class UltralyticsDetector(ObjectDetector):
     ) -> DetectionTensors:
         found: list[Boxes] = [
             result.boxes
-            for result in self._model.predict(
+            for result in self.model.predict(
                 source=self._host_images(images),
                 conf=post_processing.confidence_threshold,
-                iou=self._parameters.nms_iou_threshold,
+                iou=self.parameters.nms_iou_threshold,
                 max_det=post_processing.max_detections,
                 classes=None if class_indices is None else class_indices.tolist(),
-                imgsz=[self._parameters.input_height, self._parameters.input_width],
+                imgsz=[self.parameters.input_height, self.parameters.input_width],
                 rect=False,
-                device=str(self._device),
-                quantize=16 if self.settings.precision is Precision.FLOAT16 else None,
+                device=str(self.runtime.device),
+                quantize=16 if self.settings.execution.precision is Precision.FLOAT16 else None,
                 verbose=False,
             )
         ]
@@ -167,7 +153,7 @@ class UltralyticsDetector(ObjectDetector):
             boxes=Boxes2D(torch.cat([boxes.xyxy for boxes in found]).float(), Box2DFormat.XYXY),
             confidences=confidences,
             class_indices=torch.cat([boxes.cls for boxes in found]).long(),
-            class_set=self._class_set,
+            class_set=self.class_set,
             image_sizes=tuple(image_sizes),
             row_groups=TensorRowGroups.from_counts(
                 HostUpload.tensor(counts, torch.int64, confidences.device), sum(counts)

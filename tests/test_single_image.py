@@ -5,11 +5,7 @@ from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
 from object_detection_format import Coco80Class, Coco90Class
 
-from object_detection import (
-    Detection,
-    DetectionBatch,
-    DetectionResult,
-)
+from object_detection import Detection, DetectionBatch, DetectionResult
 
 IMAGE_SIZE: ImageSize = ImageSize(width=100, height=50)
 
@@ -52,7 +48,7 @@ def test_filters_and_sorting() -> None:
 def test_result_of_an_image_without_detections() -> None:
     result: DetectionResult = DetectionBatch.empty(Coco80Class, (IMAGE_SIZE,), Box2DFormat.XYWH)[0]
     assert len(result) == 0
-    assert result.box_format is Box2DFormat.XYWH
+    assert result.boxes.box_format is Box2DFormat.XYWH
     assert result.xyxy.shape == (0, 4)
     assert result.class_names == ()
     assert list(result) == []
@@ -80,7 +76,7 @@ def test_validation() -> None:
 
 def test_boxes_keep_the_format_they_are_given() -> None:
     result: DetectionResult = make_result(Box2DFormat.XYWH)
-    assert result.box_format is Box2DFormat.XYWH
+    assert result.boxes.box_format is Box2DFormat.XYWH
     np.testing.assert_allclose(result.xyxy, [[10, 10, 30, 30], [0, 0, 100, 50], [50, 5, 60, 20]])
     np.testing.assert_allclose(result.boxes.value[0], [10, 10, 20, 20])
     assert "xywh" in repr(result)
@@ -95,7 +91,7 @@ def test_selection_keeps_the_box_format() -> None:
         result.rows_by_confidence(),
         result.rows_after_suppression(0.5),
     ):
-        assert result.select(rows).box_format is Box2DFormat.XYWH
+        assert result.select(rows).boxes.box_format is Box2DFormat.XYWH
         np.testing.assert_array_equal(result.select(rows).boxes.value, result.boxes.value[rows])
     np.testing.assert_allclose(result.select(result.rows_by_confidence()).boxes.value[0], [50, 5, 10, 15])
     detections: list[Detection] = list(result)
@@ -111,10 +107,10 @@ def test_xyxy_of_corner_boxes_is_not_copied() -> None:
 def test_explicit_format_conversion() -> None:
     xywh: DetectionResult = make_result(Box2DFormat.XYWH)
     xyxy: DetectionResult = xywh.with_box_format(Box2DFormat.XYXY)
-    assert xyxy.box_format is Box2DFormat.XYXY
+    assert xyxy.boxes.box_format is Box2DFormat.XYXY
     np.testing.assert_allclose(xyxy.boxes.value, xywh.xyxy)
     assert xyxy.with_box_format(Box2DFormat.TLBR) is xyxy
     np.testing.assert_allclose(xywh.boxes.to_format(Box2DFormat.CXCYWH)[0], [20, 20, 20, 20])
     centers: DetectionResult = xywh.with_box_format(Box2DFormat.CXCYWH)
-    assert centers.box_format is Box2DFormat.UVWH
+    assert centers.boxes.box_format is Box2DFormat.UVWH
     np.testing.assert_allclose(centers.xyxy, xywh.xyxy)

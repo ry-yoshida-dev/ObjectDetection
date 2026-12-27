@@ -6,8 +6,8 @@ Runs YOLO26, YOLO11 and the other detection models of the [Ultralytics](https://
 
 **The library and its weights are under AGPL-3.0**, or a paid license of Ultralytics. They are used only when this backend is built with the extra installed (`pip install "object-detection[ultralytics]"`); everything else, reading these presets included, works without it. No code of the library is copied here.
 
-| `weights` | `runtime` | |
-| --------- | --------- | - |
+| `weights.name` | `runtime` | |
+| -------------- | --------- | - |
 | `yolo26n`, ... of the catalog | `onnx` | The `.onnx` files Ultralytics publishes. |
 | an `.onnx` file | `onnx` | An export of the library. |
 | a `.pt` file | `pytorch` | A checkpoint of the library, also with `precision: float16`. It is a pickle, which the library opens with its allowlist of classes. The published ones are not in the catalog, because `ModelDownloader` refuses pickles of model objects. |
@@ -35,9 +35,8 @@ What to know when running it:
 settings = DetectorSettings(
     backend=DetectorBackend.ULTRALYTICS,
     parameters={"input_width": 1280, "input_height": 736},
-    weights="runs/detect/train/weights/best.pt",
-    weights_license=License.AGPL_3_0_ONLY,
-    device=Device.CUDA,
+    weights=WeightsSettings(name="runs/detect/train/weights/best.pt", license=License.AGPL_3_0_ONLY),
+    execution=RuntimeSettings(device=Device.CUDA),
 )
-detector = settings.build()  # reports the classes the checkpoint names
+detector = DetectorLoader.load(settings)  # reports the classes the checkpoint names
 ```
