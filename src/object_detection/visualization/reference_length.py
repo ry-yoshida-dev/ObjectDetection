@@ -2,8 +2,7 @@ from enum import Enum
 
 import numpy as np
 from array_type import Float64Array
-
-from ..result import ImageSize
+from image_size import ImageSize
 
 
 class ReferenceLength(Enum):
@@ -32,22 +31,6 @@ class ReferenceLength(Enum):
     IMAGE_LONG_SIDE = "image_long_side"
     BOX_DIAGONAL = "box_diagonal"
     BOX_SHORT_SIDE = "box_short_side"
-
-    @property
-    def is_per_box(self) -> bool:
-        """
-        Whether the length differs from box to box.
-
-        Returns
-        -------
-        bool
-            True for the box references.
-        """
-        match self:
-            case ReferenceLength.BOX_DIAGONAL | ReferenceLength.BOX_SHORT_SIDE:
-                return True
-            case ReferenceLength.IMAGE_DIAGONAL | ReferenceLength.IMAGE_SHORT_SIDE | ReferenceLength.IMAGE_LONG_SIDE:
-                return False
 
     def lengths(self, image_size: ImageSize, box_widths: Float64Array, box_heights: Float64Array) -> Float64Array:
         """

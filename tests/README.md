@@ -2,31 +2,36 @@
 
 ## Overview
 
-Unit tests on tiny random checkpoints built locally, so no weights are downloaded; catalog downloads are replaced by a local snapshot folder or refused offline. Tests marked `pretrained` run real checkpoints from the Hub and are skipped unless `pytest --run-pretrained` is given.
+Unit tests on tiny random checkpoints built locally, so no weights are downloaded; catalog downloads are replaced by a local snapshot folder or refused offline. The other backends run on scripted model outputs and a stand-in for the Ultralytics library. Tests marked `pretrained` run real weights and are skipped unless `pytest --run-pretrained` is given.
 
 ## Components
 
 | Component | Description |
 | --------- | ----------- |
 | [conftest.py](./conftest.py) | The `--run-pretrained` option and shared fixtures, among them `isolated_login`, which hides every real Hub token. |
-| [tiny_checkpoints.py](./tiny_checkpoints.py) | Tiny configurations and processors of every backend. |
-| [data/](./data) | `id2label` of real checkpoints, one file per column layout. |
+| [tiny_checkpoints.py](./tiny_checkpoints.py) | Tiny configurations and processors of every `DetrFamily`. |
+| [scripted_graphs.py](./scripted_graphs.py) | ONNX graphs, in memory or in a file, that return given outputs. |
+| [data/](./data) | `id2label` of real checkpoints, one file per numbering of columns, and the label tables of 0.2.1, which the class enums must equal. |
 | [test_package_import.py](./test_package_import.py) | Import without loading `torch` or `transformers`. |
-| [test_label_sets.py](./test_label_sets.py) | Canonical label sets. |
-| [test_checkpoint_label_map.py](./test_checkpoint_label_map.py) | Mapping of real `id2label` layouts. |
-| [test_configuration.py](./test_configuration.py) | Settings, options and every preset. |
-| [test_detection_config.py](./test_detection_config.py) | Every preset through `DictConfigHandler`, and Hydra composition with overrides into `DetectionConfig` (the model downloader with its Hub settings and use policy, the ONNX Runtime accelerator and provider options included, and an accelerator refused on another device), stopped before loading. |
-| [test_detection_result.py](./test_detection_result.py) | Result types, in XYXY and XYWH. |
-| [test_detection_batch.py](./test_detection_batch.py) | Packed host batches against the per-image results: views, selection, sorting, one-call suppression, empty images. |
-| [test_detection_tensors.py](./test_detection_tensors.py) | Device-resident results, packing and the host transfer into batches. |
-| [test_detection_weights.py](./test_detection_weights.py) | The pinned catalog weights, licensing and origin of every preset, and use policies on catalog, local and exported checkpoints. |
-| [test_checkpoint_source.py](./test_checkpoint_source.py) | Where catalog, local and other Hub checkpoints load from, with the Hub settings of every call, without network access. |
-| [test_query_decoder.py](./test_query_decoder.py) | Decoding, including equivalence with `transformers` post-processing and per-image suppression. |
-| [test_rgb_conversion.py](./test_rgb_conversion.py) | Image input conversion. |
-| [test_detector.py](./test_detector.py) | Loading and detecting with every backend, on images and on tensors (CUDA when available). |
-| [test_export.py](./test_export.py) | ONNX and in-process Triton round trips. |
+| [test_label_sets.py](./test_label_sets.py) | Class enums, the two COCO numberings and lookup by name, against the published label tables. |
+| [test_detr_label_columns.py](./test_detr_label_columns.py) | The class of every column of real `id2label`s. |
+| [test_settings.py](./test_settings.py) | Settings, the parameters of the backend and every preset. |
+| [test_config.py](./test_config.py) | Every preset through `DictConfigHandler`, and Hydra composition with overrides into `DetectionConfig`. |
+| [test_single_image.py](./test_single_image.py) | Result types, in XYXY and XYWH. |
+| [test_batch.py](./test_batch.py) | Packed batches against the results of each image: selection, sorting, suppression, empty images. |
+| [test_tensors.py](./test_tensors.py) | Device-resident results, packing and the host transfer into batches. |
+| [test_weights.py](./test_weights.py) | The pinned catalog weights, licensing and origin of every preset, and use policies on catalog, local and exported checkpoints. |
+| [test_detr_checkpoint_source.py](./test_detr_checkpoint_source.py) | Where catalog, local and other Hub checkpoints load from, with the Hub settings of every call, without network access. |
+| [test_detr_query_decoder.py](./test_detr_query_decoder.py) | Decoding, including equivalence with `transformers` post-processing. |
+| [test_row_aligned_data.py](./test_row_aligned_data.py) | Embeddings and keypoints following detections through every operation, in both forms. |
+| [test_detector.py](./test_detector.py) | Loading and detecting with every family, on images and on tensors (CUDA and MPS when available). |
+| [test_detr_export.py](./test_detr_export.py) | ONNX and in-process Triton round trips. |
+| [test_onnx_runtime.py](./test_onnx_runtime.py) | What `yolox` and `rtmdet` share: settings, classes and resizing. |
+| [test_yolox.py](./test_yolox.py) | Decoding and suppression against a scalar reference, letterboxing, ONNX Runtime and in-process Triton. |
+| [test_rtmdet.py](./test_rtmdet.py) | Mapping of boxes back to the images, normalization and the person classes. |
+| [test_ultralytics.py](./test_ultralytics.py) | What the library is asked for, its import with side effects off, and everything that works without it. |
 | [test_cli.py](./test_cli.py) | The command-line interface. |
-| [test_visualization_style.py](./test_visualization_style.py) | Scaled lengths, label formats, styles and the former palette names. |
+| [test_style.py](./test_style.py) | Scaled lengths, label formats and styles. |
 | [test_visualizer_config.py](./test_visualizer_config.py) | Style and visualizer configuration sections. |
-| [test_detection_visualizer.py](./test_detection_visualizer.py) | Drawing results, including resolution independence and CJK labels. |
+| [test_visualizer.py](./test_visualizer.py) | Drawing results, including resolution independence and CJK labels. |
 | [test_pretrained.py](./test_pretrained.py) | Real checkpoints on a COCO image (`--run-pretrained`). |

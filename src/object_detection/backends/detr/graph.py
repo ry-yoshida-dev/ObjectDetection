@@ -1,0 +1,43 @@
+from collections.abc import Mapping
+from typing import ClassVar
+
+import torch
+
+from .tensor_name import DetrTensorName
+
+
+class DetrGraph(torch.nn.Module):
+    """
+    A ``transformers`` detection model reduced to one input and two outputs: the graph PyTorch runs and
+    ``DetrExporter`` writes to ONNX, so every runtime gives ``DetrDetector`` the same outputs.
+    """
+
+    INPUT_NAMES: ClassVar[tuple[str, ...]] = (DetrTensorName.PIXEL_VALUES.value,)
+    OUTPUT_NAMES: ClassVar[tuple[str, ...]] = (DetrTensorName.LOGITS.value, DetrTensorName.PRED_BOXES.value)
+
+    def __init__(self, model: torch.nn.Module) -> None:
+        """
+        Parameters
+        ----------
+        model : torch.nn.Module
+            Model taking ``pixel_values`` and returning ``logits`` and ``pred_boxes`` by name.
+        """
+        super().__init__()
+        self.model: torch.nn.Module = model
+
+    def forward(self, pixel_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """
+        Score every query of a batch.
+
+        Parameters
+        ----------
+        pixel_values : torch.Tensor
+            Processed images of one size, shape (B, 3, H, W).
+
+        Returns
+        -------
+        tuple[torch.Tensor, torch.Tensor]
+            Logits, shape (B, Q, K), and normalized (cx, cy, w, h) boxes, shape (B, Q, 4).
+        """
+        outputs: Mapping[str, torch.Tensor] = self.model(pixel_values=pixel_values)
+        return outputs[DetrTensorName.LOGITS], outputs[DetrTensorName.PRED_BOXES]

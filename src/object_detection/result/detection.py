@@ -2,13 +2,11 @@ from dataclasses import dataclass
 
 from geometry import Box2D
 
-from ..labels import Category
-
 
 @dataclass(frozen=True)
 class Detection:
     """
-    Single detected object.
+    One detected object, for code that handles objects one by one, given by iterating a ``DetectionResult``.
 
     Attributes
     ----------
@@ -16,23 +14,16 @@ class Detection:
         Bounding box in absolute pixel coordinates, in the format of the result it came from (``box.box_format``).
     confidence : float
         Confidence in ``[0, 1]``.
-    category : Category
-        Class of the object in the detector's label set: label set name, contiguous index, dataset category id and
-        canonical name.
+    class_index : int
+        Class index, comparable with the dataset's enum: ``detection.class_index == Coco80Class.PERSON``.
+    class_name : str
+        Name of the class.
+    category_id : int
+        Id the dataset's annotation files give the class; for COCO, a ``Coco90Class`` value.
     """
 
     box: Box2D
     confidence: float
-    category: Category
-
-    @property
-    def class_name(self) -> str:
-        """
-        Canonical name of the class.
-
-        Returns
-        -------
-        str
-            ``category.name``.
-        """
-        return self.category.name
+    class_index: int
+    class_name: str
+    category_id: int

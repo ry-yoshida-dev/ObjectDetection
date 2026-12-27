@@ -3,9 +3,9 @@ from enum import StrEnum
 import torch
 
 
-class ClassScoring(StrEnum):
+class DetrClassScoring(StrEnum):
     """
-    How a DETR-style classifier turns the logits of a query into class confidences, and how queries are ranked.
+    How the classifier of a DETR family turns the logits of a query into class confidences, and how queries are ranked.
 
     Attributes
     ----------
@@ -30,9 +30,9 @@ class ClassScoring(StrEnum):
             1 for the no-object column of ``SOFTMAX_WITH_NO_OBJECT``, else 0.
         """
         match self:
-            case ClassScoring.SIGMOID:
+            case DetrClassScoring.SIGMOID:
                 return 0
-            case ClassScoring.SOFTMAX_WITH_NO_OBJECT:
+            case DetrClassScoring.SOFTMAX_WITH_NO_OBJECT:
                 return 1
 
     def confidences(self, logits: torch.Tensor) -> torch.Tensor:
@@ -51,9 +51,9 @@ class ClassScoring(StrEnum):
         """
         values: torch.Tensor = logits.float()
         match self:
-            case ClassScoring.SIGMOID:
+            case DetrClassScoring.SIGMOID:
                 return values.sigmoid()
-            case ClassScoring.SOFTMAX_WITH_NO_OBJECT:
+            case DetrClassScoring.SOFTMAX_WITH_NO_OBJECT:
                 return values.softmax(dim=-1)[..., :-1]
 
     def rank(self, confidences: torch.Tensor, count: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -76,10 +76,10 @@ class ClassScoring(StrEnum):
         query_count: int = confidences.shape[1]
         candidate_count: int = confidences.shape[2]
         match self:
-            case ClassScoring.SIGMOID:
+            case DetrClassScoring.SIGMOID:
                 top_confidences, flat_indices = confidences.flatten(1).topk(min(count, query_count * candidate_count))
                 return top_confidences, flat_indices // candidate_count, flat_indices % candidate_count
-            case ClassScoring.SOFTMAX_WITH_NO_OBJECT:
+            case DetrClassScoring.SOFTMAX_WITH_NO_OBJECT:
                 best_confidences, best_positions = confidences.max(dim=-1)
                 top_confidences, query_indices = best_confidences.topk(min(count, query_count))
                 return top_confidences, query_indices, best_positions.gather(1, query_indices)

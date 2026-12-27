@@ -37,7 +37,7 @@ from transformers import (
     YolosImageProcessor,
 )
 
-from object_detection import DetectorBackend
+from object_detection.backends.detr import DetrFamily
 
 FIXED_SIZE: dict[str, int] = {"height": 64, "width": 64}
 VARIABLE_SIZE: dict[str, int] = {"shortest_edge": 48, "longest_edge": 96}
@@ -284,60 +284,60 @@ def yolos(id2label: dict[int, str]) -> PreTrainedModel:
     )
 
 
-def build_model(backend: DetectorBackend, id2label: Mapping[int, str]) -> PreTrainedModel:
+def build_model(family: DetrFamily, id2label: Mapping[int, str]) -> PreTrainedModel:
     """
-    Build a tiny randomly initialized model of a backend with the given labels.
+    Build a tiny randomly initialized model of a family with the given labels.
     """
     labels: dict[int, str] = dict(id2label)
-    match backend:
-        case DetectorBackend.D_FINE:
+    match family:
+        case DetrFamily.D_FINE:
             return d_fine(labels)
-        case DetectorBackend.RT_DETR:
+        case DetrFamily.RT_DETR:
             return rt_detr(labels)
-        case DetectorBackend.RT_DETR_V2:
+        case DetrFamily.RT_DETR_V2:
             return rt_detr_v2(labels)
-        case DetectorBackend.RF_DETR:
+        case DetrFamily.RF_DETR:
             return rf_detr(labels)
-        case DetectorBackend.LW_DETR:
+        case DetrFamily.LW_DETR:
             return lw_detr(labels)
-        case DetectorBackend.DETR:
+        case DetrFamily.DETR:
             return detr(labels)
-        case DetectorBackend.CONDITIONAL_DETR:
+        case DetrFamily.CONDITIONAL_DETR:
             return conditional_detr(labels)
-        case DetectorBackend.DAB_DETR:
+        case DetrFamily.DAB_DETR:
             return dab_detr(labels)
-        case DetectorBackend.DEFORMABLE_DETR:
+        case DetrFamily.DEFORMABLE_DETR:
             return deformable_detr(labels)
-        case DetectorBackend.YOLOS:
+        case DetrFamily.YOLOS:
             return yolos(labels)
 
 
-def save_processor(backend: DetectorBackend, directory: Path) -> None:
+def save_processor(family: DetrFamily, directory: Path) -> None:
     """
-    Save the image processor family of a backend's real checkpoints, at a tiny size.
+    Save the image processor family of a family's real checkpoints, at a tiny size.
     """
-    match backend:
-        case DetectorBackend.D_FINE | DetectorBackend.RT_DETR | DetectorBackend.RT_DETR_V2:
+    match family:
+        case DetrFamily.D_FINE | DetrFamily.RT_DETR | DetrFamily.RT_DETR_V2:
             RTDetrImageProcessor(size=FIXED_SIZE).save_pretrained(directory)
-        case DetectorBackend.RF_DETR:
+        case DetrFamily.RF_DETR:
             RfDetrImageProcessor(size=FIXED_SIZE).save_pretrained(directory)
-        case DetectorBackend.LW_DETR:
+        case DetrFamily.LW_DETR:
             DeformableDetrImageProcessor(size=FIXED_SIZE).save_pretrained(directory)
-        case DetectorBackend.DETR:
+        case DetrFamily.DETR:
             DetrImageProcessor(size=VARIABLE_SIZE).save_pretrained(directory)
-        case DetectorBackend.CONDITIONAL_DETR | DetectorBackend.DAB_DETR:
+        case DetrFamily.CONDITIONAL_DETR | DetrFamily.DAB_DETR:
             ConditionalDetrImageProcessor(size=VARIABLE_SIZE).save_pretrained(directory)
-        case DetectorBackend.DEFORMABLE_DETR:
+        case DetrFamily.DEFORMABLE_DETR:
             DeformableDetrImageProcessor(size=MULTI_SCALE_SIZE).save_pretrained(directory)
-        case DetectorBackend.YOLOS:
+        case DetrFamily.YOLOS:
             YolosImageProcessor(size=VARIABLE_SIZE).save_pretrained(directory)
 
 
-def save_checkpoint(backend: DetectorBackend, id2label: Mapping[int, str], directory: Path) -> Path:
+def save_checkpoint(family: DetrFamily, id2label: Mapping[int, str], directory: Path) -> Path:
     """
-    Save a tiny random checkpoint of a backend, with its processor, in safetensors.
+    Save a tiny random checkpoint of a family, with its processor, in safetensors.
     """
     torch.manual_seed(0)
-    build_model(backend, id2label).save_pretrained(directory)
-    save_processor(backend, directory)
+    build_model(family, id2label).save_pretrained(directory)
+    save_processor(family, directory)
     return directory

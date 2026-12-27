@@ -2,25 +2,31 @@
 
 ## Overview
 
-Canonical dataset label sets, and the mapping from a checkpoint's output columns (`config.id2label`) onto one of them. A detection's class is a `Category` of a `LabelSet`: its contiguous index, the dataset's own category id and its name.
+The classes a detector reports. Those of public datasets are enums of [ObjectDetectionFormat](https://github.com/ry-yoshida-dev/ObjectDetectionFormat) whose values are the class indices detections carry, so code writes `Coco80Class.PERSON` instead of a number or a string. A model trained on other data brings its own `CustomClasses`. Detections hold either as their `LabelSet`; both give names and dataset ids and find classes by name.
+
+A detector trained on people only reports `PersonClass`, whose one member is `PERSON`.
+
+COCO numbers its classes in two ways, and confusing them is the usual mistake:
+
+| Enum | Numbers | Stop sign | Used by |
+| ---- | ------- | --------: | ------- |
+| `Coco80Class` | 0 to 79, no gaps | 11 | `class_indices` of detections |
+| `Coco90Class` | 1 to 90, ten of them unused | 13 | `category_ids` of detections, COCO annotation and result files |
+
+The same class has the same member name in both, and `Coco80Class.STOP_SIGN.coco90` converts.
 
 ## Components
 
 | Component | Description |
 | --------- | ----------- |
-| [category.py](./category.py) | `Category`, one class of a label set. |
-| [category_row.py](./category_row.py) | `CategoryRow`, a `(category id, name, aliases)` table row. |
-| [label_set.py](./label_set.py) | `LabelSet`, ordered categories with lookup by index, category id and name. |
-| [dataset_label_set.py](./dataset_label_set.py) | `DatasetLabelSet`, the canonical label sets: COCO, Objects365 v2, PASCAL VOC. |
-| [label_layout.py](./label_layout.py) | `LabelLayout`, whether output columns follow contiguous indices or category ids. |
-| [checkpoint_label_map.py](./checkpoint_label_map.py) | `CheckpointLabelMap`, validated mapping of output columns to categories, placeholders excluded. |
-| [tables/](./tables/README.md) | The category tables of the canonical label sets, with their sources. |
+| [dataset.py](./dataset.py) | `DatasetLabelSet`, the public datasets the settings choose from, each with its enum. |
+| [custom_classes.py](./custom_classes.py) | `CustomClasses`, the classes of a model trained on its own dataset. |
+| [custom_class.py](./custom_class.py) | `CustomClass`, one of those: category id, label and aliases. |
 
 ## Examples
 
 ```python
-from object_detection import CheckpointLabelMap, DatasetLabelSet
-
-label_map = CheckpointLabelMap.for_dataset(config.id2label, DatasetLabelSet.COCO.label_set)
-person_columns = label_map.columns_of(label_map.label_set.indices_of(["person"]))
+people = batch.select(np.flatnonzero(batch.class_indices == Coco80Class.PERSON))
+stop_signs = batch.select(np.flatnonzero(batch.category_ids == Coco90Class.STOP_SIGN))  # the dataset's own number
+Coco80Class.indices_of(["person", "motorbike"])  # [0, 3]
 ```

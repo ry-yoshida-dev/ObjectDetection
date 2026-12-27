@@ -1,45 +1,42 @@
 from collections.abc import Sequence
-from typing import ClassVar
 
 import torch
 from array_type import Int64Array
-from geometry import Box2DFormat
-from torchvision.ops import batched_nms
+from geometry import Box2DFormat, Boxes2D
+from image_size import ImageSize
+from inference_engine import HostUpload
 
-from ...labels import CheckpointLabelMap
-from ...options import PostProcessing
-from ...result import DetectionBatch, ImageSize
-from ...tensor_result import DetectionTensors
-from .class_scoring import ClassScoring
+from ...post_processing import PostProcessing
+from ...result.tensors import DetectionTensors
+from .checkpoint import DetrLabelColumns
+from .class_scoring import DetrClassScoring
 
 
-class QueryDecoder:
+class DetrQueryDecoder:
     """
-    Turns the logits and boxes of every query into detections in the categories of a label set.
+    Turns the logits and boxes a DETR-style model gives per query into detections in the classes of a label set, for
+    ``DetrDetector``.
 
-    Only the columns of the requested categories are ranked, so placeholder columns (``"N/A"``, ``"None"``) never yield
+    Only the columns of the requested classes are ranked, so placeholder columns (``"N/A"``, ``"None"``) never yield
     a detection and a class filter costs no extra ranking. Everything runs on the device of the outputs with fixed
     shapes, so ranking, thresholding, box scaling and clipping never make the host wait for the device; the rows that
-    fail a step are marked invalid instead of dropped. Suppression, when enabled, runs once for the whole batch and
-    synchronizes, since the number of boxes it keeps is data-dependent.
+    fail a step are marked invalid instead of dropped.
 
     Boxes come out as absolute XYXY pixels: the models predict normalized (cx, cy, w, h), and corners are what clipping
-    and suppression need, so the one conversion is the one the ``transformers`` reference post-processing does too.
+    needs, so the one conversion is the one the ``transformers`` reference post-processing does too.
     """
 
-    BOX_FORMAT: ClassVar[Box2DFormat] = Box2DFormat.XYXY
-
-    def __init__(self, scoring: ClassScoring, label_map: CheckpointLabelMap) -> None:
+    def __init__(self, scoring: DetrClassScoring, label_columns: DetrLabelColumns) -> None:
         """
         Parameters
         ----------
-        scoring : ClassScoring
+        scoring : DetrClassScoring
             How the classifier scores classes.
-        label_map : CheckpointLabelMap
-            Category of every classifier column.
+        label_columns : DetrLabelColumns
+            Class of every classifier column.
         """
-        self._scoring: ClassScoring = scoring
-        self._label_map: CheckpointLabelMap = label_map
+        self._scoring: DetrClassScoring = scoring
+        self._label_columns: DetrLabelColumns = label_columns
         self._columns: dict[tuple[tuple[int, ...] | None, torch.device], tuple[torch.Tensor, torch.Tensor]] = {}
         self._scale: tuple[tuple[ImageSize, ...], torch.device, torch.Tensor] | None = None
 
@@ -53,7 +50,7 @@ class QueryDecoder:
         int
             Columns of ``id2label`` plus the no-object column, if any.
         """
-        return self._label_map.column_count + self._scoring.extra_column_count()
+        return self._label_columns.column_count + self._scoring.extra_column_count()
 
     def decode(
         self,
@@ -62,43 +59,7 @@ class QueryDecoder:
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionBatch:
-        """
-        Decode the outputs of one forward pass into a batch on the host.
-
-        Parameters
-        ----------
-        logits : torch.Tensor
-            Classifier logits, shape (B, Q, ``logit_count``).
-        pred_boxes : torch.Tensor
-            Boxes as (cx, cy, w, h) relative to each image, shape (B, Q, 4).
-        image_sizes : Sequence[ImageSize]
-            Size of each image.
-        post_processing : PostProcessing
-            Number of detections, threshold and suppression.
-        class_indices : Int64Array | None
-            Label set indices of the classes to detect; None for every class.
-
-        Returns
-        -------
-        DetectionBatch
-            Detections of every image, each image's by descending confidence, with XYXY boxes clipped to the image.
-
-        Raises
-        ------
-        ValueError
-            If the shapes disagree with each other, the image sizes or the label map.
-        """
-        return self.decode_tensors(logits, pred_boxes, image_sizes, post_processing, class_indices).to_batch()
-
-    def decode_tensors(
-        self,
-        logits: torch.Tensor,
-        pred_boxes: torch.Tensor,
-        image_sizes: Sequence[ImageSize],
-        post_processing: PostProcessing,
-        class_indices: Int64Array | None,
-    ) -> DetectionTensors:
+    ) -> tuple[DetectionTensors, torch.Tensor]:
         """
         Decode the outputs of one forward pass, keeping the detections on the device of the outputs.
 
@@ -111,20 +72,22 @@ class QueryDecoder:
         image_sizes : Sequence[ImageSize]
             Size of each image.
         post_processing : PostProcessing
-            Number of detections, threshold and suppression.
+            Number of detections and threshold.
         class_indices : Int64Array | None
             Label set indices of the classes to detect; None for every class.
 
         Returns
         -------
-        DetectionTensors
-            The ``min(max_detections, candidates)`` best rows of every image, by descending confidence, with XYXY
-            boxes clipped to the image; rows below the threshold, suppressed or empty after clipping are invalid.
+        tuple[DetectionTensors, torch.Tensor]
+            The ``K = min(max_detections, candidates)`` best rows of every image, by descending confidence, with XYXY
+            boxes clipped to the image; rows below the threshold or empty after clipping are invalid. Then the query
+            of each row, int64 of shape (B, K), which leads to whatever else a model predicts per query; with sigmoid
+            scoring a query may appear once per class.
 
         Raises
         ------
         ValueError
-            If the shapes disagree with each other, the image sizes or the label map.
+            If the shapes disagree with each other, the image sizes or the label columns.
         """
         batch_size: int = logits.shape[0]
         if logits.ndim != 3 or logits.shape[2] != self.logit_count:
@@ -139,65 +102,33 @@ class QueryDecoder:
         top_confidences, query_indices, positions = self._scoring.rank(confidences, post_processing.max_detections)
         selected: torch.Tensor = pred_boxes.float().gather(1, query_indices.unsqueeze(-1).expand(-1, -1, 4))
         scale: torch.Tensor = self._scale_of(tuple(image_sizes), device)
-        centers, sizes = selected[..., :2], selected[..., 2:]
-        xyxy: torch.Tensor = torch.cat([centers - 0.5 * sizes, centers + 0.5 * sizes], dim=-1) * scale
-        classes: torch.Tensor = candidate_classes[positions]
-        is_valid: torch.Tensor = top_confidences >= post_processing.confidence_threshold
-        iou_threshold: float | None = post_processing.nms_iou_threshold
-        if iou_threshold is not None:
-            is_valid = is_valid & self._kept_by_suppression(
-                xyxy, top_confidences, classes, iou_threshold, post_processing.is_class_agnostic_nms
-            )
-        # Suppression compares the boxes as predicted, as the per-image reference does, so clipping comes after it.
-        clipped: torch.Tensor = torch.minimum(xyxy.clamp(min=0.0), scale)
-        is_valid = is_valid & (clipped[..., 2] > clipped[..., 0]) & (clipped[..., 3] > clipped[..., 1])
-        return DetectionTensors(
-            boxes=clipped,
-            box_format=self.BOX_FORMAT,
+        xyxy: torch.Tensor = Boxes2D(selected, Box2DFormat.CXCYWH).to_format(Box2DFormat.XYXY) * scale
+        boxes: Boxes2D[torch.Tensor] = Boxes2D(xyxy, Box2DFormat.XYXY).clipped(scale[..., 0], scale[..., 1])
+        detections: DetectionTensors = DetectionTensors(
+            boxes=boxes,
             confidences=top_confidences,
-            class_indices=classes,
-            is_valid=is_valid,
+            class_indices=candidate_classes[positions],
+            label_set=self._label_columns.label_set,
             image_sizes=tuple(image_sizes),
-            label_set=self._label_map.label_set,
+            is_valid=(top_confidences >= post_processing.confidence_threshold) & boxes.is_valid(),
         )
-
-    def _kept_by_suppression(
-        self,
-        xyxy: torch.Tensor,
-        confidences: torch.Tensor,
-        classes: torch.Tensor,
-        iou_threshold: float,
-        is_class_agnostic: bool,
-    ) -> torch.Tensor:
-        # One call for the whole batch: each image (and, class-wise, each class) is its own group. Rows below the
-        # threshold join it harmlessly, as only a more confident box suppresses another and every one of them is less
-        # confident than every row above the threshold.
-        batch_size, row_count = confidences.shape
-        image_indices: torch.Tensor = torch.arange(batch_size, device=xyxy.device).repeat_interleave(row_count)
-        groups: torch.Tensor = (
-            image_indices if is_class_agnostic else image_indices * len(self._label_map.label_set) + classes.flatten()
-        )
-        kept: torch.Tensor = batched_nms(xyxy.reshape(-1, 4), confidences.flatten(), groups, iou_threshold)
-        is_kept: torch.Tensor = torch.zeros(batch_size * row_count, dtype=torch.bool, device=xyxy.device)
-        return is_kept.index_fill_(0, kept, True).view(batch_size, row_count)
+        return detections, query_indices
 
     def _column_tensors(
         self, class_indices: Int64Array | None, device: torch.device
     ) -> tuple[torch.Tensor, torch.Tensor]:
         key: tuple[int, ...] | None = None if class_indices is None else tuple(sorted(set(class_indices.tolist())))
         if (key, device) not in self._columns:
-            columns: Int64Array = self._label_map.columns_of(class_indices)
+            columns: Int64Array = self._label_columns.columns_of(class_indices)
             self._columns[(key, device)] = (
-                torch.from_numpy(columns).to(device),
-                torch.from_numpy(self._label_map.column_indices[columns]).to(device),
+                HostUpload.tensor(columns, torch.int64, device),
+                HostUpload.tensor(self._label_columns.column_indices[columns], torch.int64, device),
             )
         return self._columns[(key, device)]
 
     def _scale_of(self, image_sizes: tuple[ImageSize, ...], device: torch.device) -> torch.Tensor:
         # Video frames share one size, so the last scale is reused instead of copied to the device again.
         if self._scale is None or self._scale[0] != image_sizes or self._scale[1] != device:
-            values: torch.Tensor = torch.tensor(
-                [[size.width, size.height, size.width, size.height] for size in image_sizes], dtype=torch.float32
-            )
-            self._scale = (image_sizes, device, values.to(device, non_blocking=True).unsqueeze(1))
+            values: list[list[int]] = [[size.width, size.height, size.width, size.height] for size in image_sizes]
+            self._scale = (image_sizes, device, HostUpload.tensor(values, torch.float32, device).unsqueeze(1))
         return self._scale[2]

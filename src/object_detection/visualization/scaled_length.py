@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from array_type import Float64Array, Int64Array
+from image_size import ImageSize
 
-from ..result import ImageSize
 from .reference_length import ReferenceLength
 
 

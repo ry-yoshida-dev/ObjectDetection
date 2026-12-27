@@ -2,25 +2,21 @@
 
 ## Overview
 
-Result types shared by every backend, on the host as NumPy arrays: `DetectionBatch` holds the detections of many images packed into one array per field, so filtering, sorting, suppression and crops run once over the batch, and is also the sequence of each image's `DetectionResult`. Boxes keep the format the detector produced, named by `boxes.box_format`; `xyxy` and `with_box_format` convert explicitly.
+What detectors return, in two forms: NumPy arrays on the host for applications, and torch tensors on the device for GPU pipelines. One detection is one row in both. Finding rows (`rows_with_confidence`, `rows_of_classes`, `rows_by_confidence`, `rows_after_suppression`) is separate from keeping them (`select`), so embeddings, keypoints or anything else with one row per detection follows by the same rows and needs no field here.
 
 ## Components
 
 | Component | Description |
 | --------- | ----------- |
-| [detection_batch.py](./detection_batch.py) | `DetectionBatch`, the detections of many images in packed arrays with the row offsets of each image. |
-| [detection_result.py](./detection_result.py) | `DetectionResult`, the detections of one image as arrays, with selection and filtering. |
-| [detection.py](./detection.py) | `Detection`, one box with its confidence and `Category`. |
-| [image_size.py](./image_size.py) | `ImageSize`, the width and height of a source image. |
+| [array.py](./array.py) | `ArrayDetections`, the fields and operations all NumPy results share. |
+| [arrays/](./arrays/README.md) | Detections as NumPy arrays, returned by `detect` and `detect_images`. |
+| [tensor.py](./tensor.py) | `TensorDetections`, the fields all tensor results share. |
+| [tensors/](./tensors/README.md) | Detections as torch tensors, returned by `detect_tensors`. |
+| [detection.py](./detection.py) | `Detection`, one object, for code that handles objects one by one. |
 
 ## Examples
 
 ```python
-cars = result.filter_by_class_names(["car", "truck"]).filter_by_confidence(0.6).sort_by_confidence()
-xyxy, ids = cars.xyxy, cars.category_ids  # xyxy converts unless the boxes already hold corners
-xywh = cars.with_box_format(Box2DFormat.XYWH)
-
-people = batch.filter_by_class_names(["person"]).suppress(0.6)  # one call for every image
-crops = people.roi_boxes()  # (N, 5): image index, x1, y1, x2, y2
-first_image = people[0]  # DetectionResult viewing the packed arrays
+rows = batch.rows_after_suppression(0.6)
+batch, embeddings, keypoints = batch.select(rows), embeddings[rows], keypoints[rows]
 ```

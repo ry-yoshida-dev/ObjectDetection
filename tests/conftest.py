@@ -8,16 +8,16 @@ from huggingface_hub import constants
 from huggingface_hub.utils import _auth  # pyright: ignore[reportPrivateUsage]
 from tiny_checkpoints import save_checkpoint
 
-from object_detection import DetectorBackend
+from object_detection.backends.detr import DetrFamily
 
 ID2LABEL_DIRECTORY: Path = Path(__file__).parent / "data" / "id2label"
-CONTIGUOUS_COCO_BACKENDS: frozenset[DetectorBackend] = frozenset(
-    {DetectorBackend.D_FINE, DetectorBackend.RT_DETR, DetectorBackend.RT_DETR_V2}
+CONTIGUOUS_COCO_FAMILIES: frozenset[DetrFamily] = frozenset(
+    {DetrFamily.D_FINE, DetrFamily.RT_DETR, DetrFamily.RT_DETR_V2}
 )
 
 TOKEN_VARIABLES: tuple[str, ...] = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_OIDC_RESOURCE", "HF_OIDC_ID_TOKEN")
 
-type CheckpointFactory = Callable[[DetectorBackend, str], Path]
+type CheckpointFactory = Callable[[DetrFamily, str], Path]
 
 
 @pytest.fixture(autouse=True)
@@ -58,11 +58,11 @@ def load_id2label(name: str) -> dict[int, str]:
     return {int(key): str(label) for key, label in cast("dict[str, object]", id2label).items()}
 
 
-def coco_labels_of(backend: DetectorBackend) -> str:
+def coco_labels_of(family: DetrFamily) -> str:
     """
-    Return the COCO ``id2label`` variant the real checkpoints of a backend use.
+    Return the COCO ``id2label`` variant the real checkpoints of a family use.
     """
-    if backend in CONTIGUOUS_COCO_BACKENDS:
+    if family in CONTIGUOUS_COCO_FAMILIES:
         return "contiguous_coco_darknet_names"
     return "category_id_coco_placeholders"
 
@@ -70,15 +70,15 @@ def coco_labels_of(backend: DetectorBackend) -> str:
 @pytest.fixture(scope="session")
 def checkpoint_factory(tmp_path_factory: pytest.TempPathFactory) -> CheckpointFactory:
     """
-    Tiny random checkpoints by backend and ``id2label`` variant, each saved once per session.
+    Tiny random checkpoints by family and ``id2label`` variant, each saved once per session.
     """
-    directories: dict[tuple[DetectorBackend, str], Path] = {}
+    directories: dict[tuple[DetrFamily, str], Path] = {}
 
-    def factory(backend: DetectorBackend, labels: str) -> Path:
-        key: tuple[DetectorBackend, str] = (backend, labels)
+    def factory(family: DetrFamily, labels: str) -> Path:
+        key: tuple[DetrFamily, str] = (family, labels)
         if key not in directories:
-            directory: Path = tmp_path_factory.mktemp(f"{backend.value}_{labels}")
-            directories[key] = save_checkpoint(backend, load_id2label(labels), directory)
+            directory: Path = tmp_path_factory.mktemp(f"{family.value}_{labels}")
+            directories[key] = save_checkpoint(family, load_id2label(labels), directory)
         return directories[key]
 
     return factory

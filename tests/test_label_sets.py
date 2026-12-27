@@ -1,98 +1,91 @@
+import json
+from pathlib import Path
+from typing import cast
+
 import numpy as np
 import pytest
+from object_detection_format import Coco80Class, Coco90Class, Objects365Class
 
-from object_detection import Category, DatasetLabelSet, LabelSet
+from object_detection import (
+    CustomClass,
+    CustomClasses,
+    DatasetLabelSet,
+    LabelSet,
+)
 
-COCO_UNUSED_IDS: set[int] = {12, 26, 29, 30, 45, 66, 68, 69, 71, 83}
-
-
-def test_coco_has_the_80_categories_with_their_dataset_ids() -> None:
-    coco: LabelSet = DatasetLabelSet.COCO.label_set
-    assert len(coco) == 80
-    assert coco.category_ids.tolist() == sorted(set(range(1, 91)) - COCO_UNUSED_IDS)
-    assert coco.category(0) == Category(label_set_name="coco", index=0, category_id=1, name="person")
-    assert coco.category(79).name == "toothbrush"
-    assert coco.find_by_category_id(90) == coco.category(79)
-    assert set(coco.reserved_category_names) == COCO_UNUSED_IDS
+type ClassRow = tuple[int, int, str, list[str]]
+"""Index, category id, label and aliases of one class, as this package published them before its classes were enums."""
 
 
-def test_objects365_has_365_categories_numbered_from_one() -> None:
-    objects365: LabelSet = DatasetLabelSet.OBJECTS365.label_set
-    assert len(objects365) == 365
-    assert objects365.category_ids.tolist() == list(range(1, 366))
-    assert objects365.names[:3] == ("Person", "Sneakers", "Chair")
-    assert objects365.names[-1] == "Table Tennis"
+def published(file_name: str) -> dict[str, object]:
+    path: Path = Path(__file__).parent / "data" / "label_tables" / file_name
+    return cast("dict[str, object]", json.loads(path.read_text(encoding="utf-8")))
 
 
-def test_pascal_voc_has_the_20_devkit_classes() -> None:
-    voc: LabelSet = DatasetLabelSet.PASCAL_VOC.label_set
-    assert len(voc) == 20
-    assert voc.names[0] == "aeroplane"
-    assert voc.names[-1] == "tvmonitor"
-    assert voc.category_ids.tolist() == list(range(1, 21))
-
-
-def test_label_sets_are_built_once() -> None:
-    assert DatasetLabelSet.COCO.label_set is DatasetLabelSet.COCO.label_set
+def published_classes(file_name: str) -> list[ClassRow]:
+    return cast("list[ClassRow]", published(file_name)["classes"])
 
 
 @pytest.mark.parametrize(
-    ("dataset", "name", "canonical"),
-    [
-        (DatasetLabelSet.COCO, "motorbike", "motorcycle"),
-        (DatasetLabelSet.COCO, "  Dining   Table ", "dining table"),
-        (DatasetLabelSet.COCO, "tvmonitor", "tv"),
-        (DatasetLabelSet.OBJECTS365, "Moniter/TV", "Monitor/TV"),
-        (DatasetLabelSet.OBJECTS365, "dinning table", "Dining Table"),
-        (DatasetLabelSet.OBJECTS365, "Table Tennis ", "Table Tennis"),
-        (DatasetLabelSet.PASCAL_VOC, "couch", "sofa"),
-    ],
+    ("label_set", "file_name", "count"), [(Coco80Class, "coco.json", 80), (Objects365Class, "objects365.json", 365)]
 )
-def test_names_match_by_alias_case_and_whitespace(dataset: DatasetLabelSet, name: str, canonical: str) -> None:
-    category: Category | None = dataset.label_set.find_by_name(name)
-    assert category is not None
-    assert category.name == canonical
+def test_classes_keep_their_index_category_id_and_every_spelling(
+    label_set: LabelSet, file_name: str, count: int
+) -> None:
+    rows: list[ClassRow] = published_classes(file_name)
+    assert len(label_set) == len(rows) == count
+    assert [index for index, _, _, _ in rows] == list(range(count))
+    assert label_set.category_ids().tolist() == [category_id for _, category_id, _, _ in rows]
+    for index, _, label, aliases in rows:
+        for spelling in (label, *aliases):
+            for written in (spelling, spelling.upper(), spelling.lower(), f"  {spelling.replace(' ', '   ')} "):
+                assert label_set.find(written) == index, written
 
 
-def test_indices_of_keeps_the_order_and_rejects_unknown_names() -> None:
-    coco: LabelSet = DatasetLabelSet.COCO.label_set
-    np.testing.assert_array_equal(coco.indices_of(["car", "person"]), [2, 0])
-    with pytest.raises(KeyError, match="unicorn"):
-        coco.indices_of(["person", "unicorn"])
+def test_ten_coco_numbers_have_no_class() -> None:
+    unused: dict[str, str] = {
+        str(member.value): member.label for member in Coco90Class if member.name not in Coco80Class.__members__
+    }
+    assert unused == published("coco.json")["reserved"]
 
 
-def test_reserved_names_are_recognized_at_their_ids_only() -> None:
-    coco: LabelSet = DatasetLabelSet.COCO.label_set
-    assert coco.is_reserved(12, "Street Sign")
-    assert not coco.is_reserved(12, "hat")
-    assert not coco.is_reserved(1, "person")
-    assert coco.find_by_category_id(12) is None
+def test_every_label_set_has_the_same_interface() -> None:
+    helmets: CustomClasses = CustomClasses((CustomClass(3, "helmet"),))
+    label_sets: tuple[LabelSet, ...] = (Coco80Class, Objects365Class, helmets)
+    for label_set in label_sets:
+        labels: tuple[str, ...] = label_set.labels()
+        assert len(label_set) == len(labels) == len(label_set.category_ids())
+        np.testing.assert_array_equal(label_set.indices_of(labels), np.arange(len(labels)))
+        with pytest.raises(KeyError, match="unicorn"):
+            label_set.indices_of([labels[0], "unicorn"])
 
 
-def test_category_index_out_of_range() -> None:
-    with pytest.raises(IndexError):
-        DatasetLabelSet.PASCAL_VOC.label_set.category(20)
+def test_dataset_label_sets_give_their_enum() -> None:
+    assert DatasetLabelSet.COCO80.class_type is Coco80Class
+    assert DatasetLabelSet.OBJECTS365.class_type is Objects365Class
 
 
-def test_label_set_rejects_inconsistent_categories() -> None:
+def test_custom_classes_are_equal_when_their_members_are() -> None:
+    helmets: CustomClasses = CustomClasses((CustomClass(0, "helmet"),))
+    assert helmets == CustomClasses((CustomClass(0, "helmet"),))
+    assert helmets != CustomClasses((CustomClass(0, "vest"),))
+
+
+def test_custom_classes_match_names_of_any_script() -> None:
+    classes: CustomClasses = CustomClasses((CustomClass(4, "人"), CustomClass(7, "Hard  Hat", ("helmet",))))
+    assert classes.labels() == ("人", "Hard  Hat")
+    assert classes.category_ids().tolist() == [4, 7]
+    assert [classes.find(name) for name in ("人", " hard hat", "HELMET", "車")] == [0, 1, 1, None]
+
+
+def test_custom_classes_reject_inconsistent_classes() -> None:
     with pytest.raises(ValueError, match="unique after normalization"):
-        LabelSet.from_rows("custom", [(1, "car", ()), (2, "truck", ("Car",))])
+        CustomClasses((CustomClass(1, "car"), CustomClass(2, "truck", ("Car",))))
     with pytest.raises(ValueError, match="category ids"):
-        LabelSet.from_rows("custom", [(1, "car", ()), (1, "truck", ())])
-    with pytest.raises(ValueError, match="reserved category ids"):
-        LabelSet.from_rows("custom", [(1, "car", ())], {1: "old car"})
-    with pytest.raises(ValueError, match="at least one category"):
-        LabelSet.from_rows("custom", [])
-    with pytest.raises(ValueError, match="index 0"):
-        LabelSet(name="custom", categories=(Category(label_set_name="custom", index=1, category_id=1, name="car"),))
-
-
-def test_category_rejects_negative_ids_and_blank_names() -> None:
+        CustomClasses((CustomClass(1, "car"), CustomClass(1, "truck")))
+    with pytest.raises(ValueError, match="at least one class"):
+        CustomClasses(())
     with pytest.raises(ValueError, match="negative"):
-        Category(label_set_name="coco", index=-1, category_id=1, name="person")
+        CustomClass(-1, "person")
     with pytest.raises(ValueError, match="blank"):
-        Category(label_set_name="coco", index=0, category_id=1, name=" ")
-
-
-def test_aliases_do_not_affect_equality() -> None:
-    assert Category("coco", 3, 4, "motorcycle", ("motorbike",)) == Category("coco", 3, 4, "motorcycle")
+        CustomClass(0, " ")

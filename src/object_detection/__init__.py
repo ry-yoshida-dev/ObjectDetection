@@ -1,21 +1,25 @@
 """
 Closed-set object detection behind one interface, with classes mapped onto the label sets of public datasets.
 
-Label sets, the checkpoint catalog, options and NumPy result types import without ``torch``; the names that need it
-(settings, detectors, presets, the one-config entry, device-resident results and the runtime options of
+Label sets, the weights catalog, the backend names and NumPy result types import without ``torch``; the names that need
+it (settings, detectors, presets, the one-config entry, device-resident results and the runtime options of
 ``inference_engine``) and the visualization names, which need OpenCV through ``image_drawing``, are imported on first
-access.
+access. The enums of the classes, such as ``Coco80Class``, are in ``object_detection_format``.
 """
 
 from importlib import import_module
 from typing import TYPE_CHECKING
 
-from .labels import Category, CategoryRow, CheckpointLabelMap, DatasetLabelSet, LabelLayout, LabelSet
-from .options import DetectorBackend, PostProcessing
-from .result import Detection, DetectionBatch, DetectionResult, ImageSize
+from image_size import ImageSize
+
+from .backends import DetectorBackend
+from .labels import CustomClass, CustomClasses, DatasetLabelSet, LabelSet
+from .post_processing import PostProcessing
+from .result import Detection, DetectionBatch, DetectionResult
 from .weights import DETECTION_WEIGHTS
 
 if TYPE_CHECKING:
+    from image_container import ImageInput
     from inference_engine import (
         CoreMLOptions,
         CudaOptions,
@@ -30,18 +34,14 @@ if TYPE_CHECKING:
         TritonProtocol,
     )
 
-    from .detection_config import DetectionConfig
+    from .config import DetectionConfig
     from .detector import ObjectDetector
-    from .images import ImageInput
-    from .preset_catalog import PresetCatalog
+    from .presets import DETECTOR_PRESETS
+    from .result.tensors import DetectionTensors, PackedDetectionTensors
     from .settings import DetectorSettings
-    from .tensor_result import DetectionTensors, PackedDetectionTensors
     from .visualization import (
         ColorMode,
-        ColorPalette,
-        ContrastTextColor,
         DetectionStyle,
-        DetectionStyleConfig,
         DetectionVisualizer,
         DrawOrder,
         LabelFormat,
@@ -62,18 +62,15 @@ _LAZY_MODULES: dict[str, str] = {
     "TensorRTOptions": "inference_engine",
     "TritonModelConfig": "inference_engine",
     "TritonProtocol": "inference_engine",
-    "DetectionConfig": f"{__name__}.detection_config",
+    "DetectionConfig": f"{__name__}.config",
     "ObjectDetector": f"{__name__}.detector",
-    "ImageInput": f"{__name__}.images",
-    "PresetCatalog": f"{__name__}.preset_catalog",
+    "DETECTOR_PRESETS": f"{__name__}.presets",
+    "ImageInput": "image_container",
     "DetectorSettings": f"{__name__}.settings",
-    "DetectionTensors": f"{__name__}.tensor_result",
-    "PackedDetectionTensors": f"{__name__}.tensor_result",
+    "DetectionTensors": f"{__name__}.result.tensors",
+    "PackedDetectionTensors": f"{__name__}.result.tensors",
     "ColorMode": f"{__name__}.visualization",
-    "ColorPalette": f"{__name__}.visualization",
-    "ContrastTextColor": f"{__name__}.visualization",
     "DetectionStyle": f"{__name__}.visualization",
-    "DetectionStyleConfig": f"{__name__}.visualization",
     "DetectionVisualizer": f"{__name__}.visualization",
     "DrawOrder": f"{__name__}.visualization",
     "LabelFormat": f"{__name__}.visualization",
@@ -91,21 +88,18 @@ def __getattr__(name: str) -> object:
 
 __all__ = [
     "DETECTION_WEIGHTS",
-    "Category",
-    "CategoryRow",
-    "CheckpointLabelMap",
+    "DETECTOR_PRESETS",
     "ColorMode",
-    "ColorPalette",
-    "ContrastTextColor",
     "CoreMLOptions",
     "CudaOptions",
+    "CustomClass",
+    "CustomClasses",
     "DatasetLabelSet",
     "Detection",
     "DetectionBatch",
     "DetectionConfig",
     "DetectionResult",
     "DetectionStyle",
-    "DetectionStyleConfig",
     "DetectionTensors",
     "DetectionVisualizer",
     "DetectorBackend",
@@ -115,7 +109,6 @@ __all__ = [
     "ImageInput",
     "ImageSize",
     "LabelFormat",
-    "LabelLayout",
     "LabelSet",
     "ObjectDetector",
     "OnnxAccelerator",
@@ -124,7 +117,6 @@ __all__ = [
     "PackedDetectionTensors",
     "PostProcessing",
     "Precision",
-    "PresetCatalog",
     "ReferenceLength",
     "RuntimeKind",
     "ScaledLength",

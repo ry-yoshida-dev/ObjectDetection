@@ -4,14 +4,15 @@ from dataclasses import dataclass
 
 import torch
 from PIL import Image
+from transformers.image_processing_utils import BaseImageProcessor
 
-from .image_processor import DetectionImageProcessor
+from .tensor_name import DetrTensorName
 
 
 @dataclass(frozen=True, eq=False)
-class PixelBatch:
+class DetrPixelBatch:
     """
-    Processed images of one input size, which run in one forward pass.
+    Images the checkpoint's processor resized to one size, which ``DetrDetector`` runs in one forward pass.
 
     Images are grouped by size, so none is padded to another's size: padding would shift what boxes are relative to in
     models without a pixel mask (YOLOS) and change results with the batch.
@@ -43,10 +44,10 @@ class PixelBatch:
     @classmethod
     def group(
         cls,
-        processor: DetectionImageProcessor,
+        processor: BaseImageProcessor,
         images: Sequence[Image.Image] | Sequence[torch.Tensor],
         device: torch.device | None,
-    ) -> list["PixelBatch"]:
+    ) -> list["DetrPixelBatch"]:
         """
         Process images and group them by processed size.
 
@@ -55,7 +56,7 @@ class PixelBatch:
 
         Parameters
         ----------
-        processor : DetectionImageProcessor
+        processor : BaseImageProcessor
             Image processor of the checkpoint.
         images : Sequence[Image.Image] | Sequence[torch.Tensor]
             RGB PIL images, or ``uint8`` tensors of shape (3, H, W).
@@ -65,7 +66,7 @@ class PixelBatch:
 
         Returns
         -------
-        list[PixelBatch]
+        list[DetrPixelBatch]
             One batch per processed size, in order of first appearance.
         """
         by_input_size: defaultdict[tuple[int, ...], list[int]] = defaultdict(list)
@@ -90,7 +91,7 @@ class PixelBatch:
 
     @staticmethod
     def _process(
-        processor: DetectionImageProcessor,
+        processor: BaseImageProcessor,
         images: list[Image.Image | torch.Tensor],
         device: torch.device | None,
     ) -> torch.Tensor:
@@ -99,4 +100,7 @@ class PixelBatch:
         if pil_images and tensors:
             raise TypeError("images must be all PIL images or all tensors.")
         batch: list[Image.Image] | list[torch.Tensor] = pil_images if pil_images else tensors
-        return processor(images=batch, return_tensors="pt", device=device)["pixel_values"]
+        pixel_values: torch.Tensor = processor(images=batch, return_tensors="pt", device=device)[
+            DetrTensorName.PIXEL_VALUES
+        ]
+        return pixel_values

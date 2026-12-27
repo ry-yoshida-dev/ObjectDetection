@@ -5,6 +5,120 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break
 the API.
 
+## [0.3.0] - Unreleased
+
+### Added
+
+- Classes are the enums of `object_detection_format`, whose values detections carry as class indices, so
+  `batch.class_indices == Coco80Class.PERSON` selects people. `category_ids` are the dataset's own numbers, which for
+  COCO are the 1 to 90 of `Coco90Class`.
+- One mechanism for keeping detections: `rows_with_confidence`, `rows_of_classes`, `rows_by_confidence` and
+  `rows_after_suppression` give rows, and `select(rows)` keeps them, on `DetectionResult`, `DetectionBatch` and
+  `PackedDetectionTensors` alike. Embeddings, keypoints or other data with one row per detection follow as
+  `values[rows]`.
+- Backend `yolox`: YOLOX from the ONNX files its authors publish, with the presets
+  `yolox/{nano,tiny,s,m,l,x,darknet53}_coco`.
+- Backend `rtmdet`: RTMDet from ONNX files of OpenMMLab, with the presets `rtmdet/{nano,m}_person`, which detect people
+  only. `DatasetLabelSet.PERSON` is their label set, `PersonClass`.
+- Backend `ultralytics`: YOLO26, YOLO11 and the other detection models of the Ultralytics library, with the presets
+  `ultralytics/yolo{26,11}{n,s,m,l,x}_coco`. Library and weights are under AGPL-3.0 and used only with the extra
+  `ultralytics` installed.
+- `object-detect --runtime`, the framework that runs `--weights`.
+- `DetectionTensors.from_packed`, which gives every image the same number of rows.
+- `DetectorParameters`: a backend's own settings are its own dataclass, built from `parameters` of the settings.
+
+### Fixed
+
+- `DetectionTensors.to_batch` and `PackedDetectionTensors.to_batch`, and with them `ObjectDetector.detect_images`, work
+  on MPS, which has no float64. The fields are copied to the host bit for bit, still in one transfer.
+- NumPy and tensor image containers in LAB order are converted to RGB with the right offsets.
+
+### Changed
+
+- **Breaking:** `backend` names the implementation, and what only it needs is in `parameters`. The model family and
+  `revision` moved there: `backend: d_fine` with `revision: null` is `backend: detr` with
+  `parameters: {family: d_fine, revision: null}`. The families are members of
+  `backends.detr.DetrFamily` instead of `DetectorBackend`, whose member for them is `DETR`.
+- **Breaking:** presets are named by backend, family and file: `detr/d_fine/medium_coco` in place of
+  `d_fine/medium_coco`, also in Hydra defaults lists and for `object-detect --preset`.
+- **Breaking:** `object-detect --backend d_fine` is `--backend detr --parameters family=d_fine`. `--list-presets` is in
+  alphabetical order, and `label_set` in the written JSON is `null` for checkpoints trained on their own classes.
+- **Breaking:** `PresetCatalog` is `DETECTOR_PRESETS`, a `dictconfig_handler.PresetCatalog`:
+  `PresetCatalog.load(DetectorBackend.D_FINE, "nano_coco")` is `DETECTOR_PRESETS.load("detr/d_fine/nano_coco")`.
+  In place of `weights_of`, use `DETECTION_WEIGHTS.get(settings.weights)`.
+- **Breaking:** `dataset_label_set: coco` is `coco80`, and `DatasetLabelSet.COCO` is `COCO80`, also for
+  `--dataset-label-set` and `label_set` in the written JSON.
+- **Breaking:** `Detection.category` is the fields `class_index`, `class_name` and `category_id`.
+  `DetectionResult.categories` is `class_indices`, `class_names` and `category_ids`.
+- **Breaking:** names of Objects365 classes are lower case with spaces, as those of COCO are: `Person` is `person` and
+  `Storage box` is `storage box`. Every former spelling is still found, and names match with any separators. Besides
+  case, these change: `cabinet shelf`, `handbag satchel`, `picture frame`, `bowl basin`, `monitor tv`, `barrel bucket`,
+  `pen pencil`, `blackboard whiteboard`, `orange tangerine`, `cutting chopping board`, `cigar cigarette`,
+  `washing machine drying machine`, `wallet purse`, `router modem`, `tape measure ruler` and
+  `cosmetics brush eyeliner pencil` had a slash, and `hot air balloon` had a hyphen. COCO names do not change.
+- **Breaking:** the label set of detections is the enum itself, such as `Coco80Class`, or `CustomClasses` for a model
+  with its own classes; `LabelSet` is the type of either. `DatasetLabelSet.COCO.label_set` is
+  `DatasetLabelSet.COCO80.class_type`; `LabelSet.from_rows` is `CustomClasses` of `CustomClass`; `names` and
+  `category_ids` are the methods `labels()` and `category_ids()`; `find_by_name` is `find`, which gives the class index.
+  Members of the enums have the `label` and `category_id` of `category(i)`. For a class by its COCO number (was
+  `find_by_category_id`), use `Coco80Class[Coco90Class(13).name]`.
+- **Breaking:** results hold their boxes as `geometry.Boxes2D` and the rows of each image as
+  `array_utility.RowGroups` or `inference_engine.TensorRowGroups`. `box_values` is `boxes.value`, `boxes_in(format)` is
+  `boxes.to_format(format)`, `offsets`, `counts` and `detection_count` are `row_groups.offsets`, `row_groups.counts` and
+  `row_groups.row_count`, and `from_counts` is `RowGroups.from_counts` with the constructor.
+- **Breaking:** `filter_by_confidence`, `filter_by_class_names`, `sort_by_confidence` and `suppress` are
+  `select(rows_with_confidence(...))`, `select(rows_of_classes(...))`, `select(rows_by_confidence())` and
+  `select(rows_after_suppression(...))`. `select_images` of packed detections also returns the rows.
+- **Breaking:** `DetectionTensors.packed()` is `pack(valid_rows())`, and `to` has no `is_non_blocking`.
+- **Breaking:** `object_detection.tensor_result` is `object_detection.result.tensors`, and `result.detection_batch` and
+  `result.detection_result` are `result.arrays`. `object_detection.detection_config` is `object_detection.config`,
+  `visualization.visualizer_config` is `visualization.config`, and `options` is split into `backends.backend` and
+  `post_processing`. Names imported from `object_detection` itself are unaffected.
+- `object_detection.ImageSize` is the class of the package image-size, with the same fields and `from_image`.
+- **Breaking:** exports are written by `backends.detr.export.DetrExporter`: `settings.export_onnx(directory)` is
+  `DetrExporter().export(settings, directory)`, and `settings.export_triton(directory, prefix, config)` is
+  `DetrExporter().export(settings, directory, GraphExportSettings(runtime=RuntimeKind.TRITON,
+  triton_model_name_prefix=prefix, triton_model=config))` with the settings of InferenceEngine, which every package
+  exports with. The manifest key `backend` is
+  `family`; exports written before must be made again.
+- **Breaking:** what only the DETR families use is in `backends.detr` and named so: `DetrCheckpointConfig`,
+  `DetrCheckpointSource`, `DetrLabelColumns` (was `CheckpointLabelMap`), `DetrClassScoring`, `DetrQueryDecoder`,
+  `DetrGraph` (was `DetectionGraph`), `DetrPixelBatch`, `DetrExportManifest` and `DetrWeightsPublisher` (was
+  `CheckpointFamily`). `DetrDetector.load` is `from_checkpoint` and `DetectorExportLoader.load` in one.
+- **Breaking:** `ObjectDetector` subclasses implement one `_detect_mini_batch` for images and tensors, returning
+  `DetectionTensors`, and declare no `BACKENDS`.
+- **Breaking:** `DetectionStyle.font_path` is a `str` instead of a `pathlib.Path`.
+- `DetectionVisualizer` draws all boxes and all labels in one ImageDrawing call each. Drawings differ only for sizes
+  relative to each box: translucent fills of overlapping boxes no longer add up when only their line widths differ, and
+  labels of different font sizes are placed by confidence alone instead of size by size.
+- Depends on array-utility 0.1.0, dataclass-initializer 0.2.0, dictconfig-handler 0.3.0, geometry 0.3.1,
+  image-container 0.4.0, image-size 0.1.0, file-downloader 0.2.0, inference-engine 0.2.0 and
+  object-detection-format 0.3.0, and no longer on PyYAML.
+
+### Removed
+
+- **Breaking:** `DatasetLabelSet.PASCAL_VOC` and its category table; no packaged checkpoint uses it.
+- **Breaking:** `PostProcessing.nms_iou_threshold` and `PostProcessing.is_class_agnostic_nms`, also as configuration
+  keys. Every preset left them off; `rows_after_suppression` still suppresses results, and
+  `object-detect --nms-iou-threshold` applies it.
+- **Breaking:** `Category` and `CategoryRow`, which described one class, and `LabelLayout`, which named the numbering of
+  a checkpoint's outputs; the class enums and `DetrLabelColumns` replace them.
+- **Breaking:** `object_detection.images`; use `image_container.PILImageContainer.from_input`.
+- **Breaking:** `DetectionResult.from_xyxy` and `DetectionResult.empty`; use the constructor with
+  `Boxes2D(xyxy, Box2DFormat.XYXY).clipped(width, height)`, and `DetectionBatch.empty(label_set, (size,))[0]`.
+- **Breaking:** `DetectionBatch.to_results`; use `list(batch)`.
+- **Breaking:** `QueryDecoder.decode` and `DecodedQueries`; `DetrQueryDecoder.decode` returns the `DetectionTensors` and
+  the query of each row.
+- **Breaking:** the protocols `DetectionImageProcessor` and `DetectionModelOutput`; `transformers` types them.
+- **Breaking:** `track_ids` of `DetectionVisualizer.draw`, `DetectionVisualizer.draw_on` and `LabelFormat.texts`, and
+  `LabelFormat.is_track_id_shown` and `track_id_prefix`. `ColorMode.BY_INSTANCE` colors by position in the result.
+- **Breaking:** `DetectionStyle.confidence_threshold`; select the detections before drawing.
+- **Breaking:** the style constructors `DetectionStyle.filled`, `bold`, `minimal`, `per_box` and `with_font`; pass the
+  fields to `DetectionStyle`.
+- **Breaking:** `DetectionStyleConfig`; `DetectionStyle` is itself the configuration section, with the same keys.
+- **Breaking:** the aliases `ColorPalette` and `ContrastTextColor` of `color.CategoricalPalette` and
+  `color.ReadableTextColor`, and `ReferenceLength.is_per_box`.
+
 ## [0.2.1] - 2026-12-27
 
 ### Fixed

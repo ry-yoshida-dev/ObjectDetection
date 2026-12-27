@@ -1,11 +1,7 @@
-from .detection import Detection
-from .detection_batch import DetectionBatch
-from .detection_result import DetectionResult
-from .image_size import ImageSize
+"""Results of a detector: NumPy arrays on the host in ``arrays``, torch tensors on the device in ``tensors``."""
 
-__all__ = [
-    "Detection",
-    "DetectionBatch",
-    "DetectionResult",
-    "ImageSize",
-]
+from .array import ArrayDetections
+from .arrays import DetectionBatch, DetectionResult
+from .detection import Detection
+
+__all__ = ["ArrayDetections", "Detection", "DetectionBatch", "DetectionResult"]

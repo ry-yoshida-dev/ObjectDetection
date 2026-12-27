@@ -17,7 +17,6 @@ from omegaconf import OmegaConf
 from object_detection import (
     ColorMode,
     DetectionStyle,
-    DetectionStyleConfig,
     ReferenceLength,
     ScaledLength,
     VisualizerConfig,
@@ -25,7 +24,7 @@ from object_detection import (
 
 
 def test_default_section_builds_the_default_style() -> None:
-    style: DetectionStyle = DataclassInitializer.build(DetectionStyleConfig, OmegaConf.create({})).to_style()
+    style: DetectionStyle = DataclassInitializer.build(DetectionStyle, OmegaConf.create({}))
     default: DetectionStyle = DetectionStyle()
     for field in fields(DetectionStyle):
         if field.name != "palette":
@@ -48,7 +47,7 @@ def test_section_maps_onto_the_style() -> None:
         "label_format": {"is_confidence_shown": False},
         "fill_opacity": 0.2,
     }
-    style: DetectionStyle = DataclassInitializer.build(DetectionStyleConfig, OmegaConf.create(section)).to_style()
+    style: DetectionStyle = DataclassInitializer.build(DetectionStyle, OmegaConf.create(section))
     assert style.line_width == ScaledLength(ratio=0.012, minimum=2, reference=ReferenceLength.BOX_SHORT_SIDE)
     assert style.stroke_alignment is StrokeAlignment.CENTER
     assert style.color_mode is ColorMode.SINGLE
@@ -78,7 +77,7 @@ def test_section_maps_onto_the_style() -> None:
 )
 def test_invalid_sections_fail_when_built(section: dict[str, object], error: type[Exception], message: str) -> None:
     with pytest.raises(error, match=message):
-        DataclassInitializer.build(DetectionStyleConfig, OmegaConf.create(section))
+        DataclassInitializer.build(DetectionStyle, OmegaConf.create(section))
 
 
 def test_visualizer_section_chooses_the_drawing_backend() -> None:

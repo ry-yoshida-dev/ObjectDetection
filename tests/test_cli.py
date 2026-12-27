@@ -4,57 +4,64 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import ClassVar
 
-import numpy as np
 import pytest
 import torch
 from array_type import Int64Array
+from geometry import Box2DFormat, Boxes2D
 from hugging_face_account import HubSettings
+from image_size import ImageSize
 from model_downloader import ModelDownloader
+from object_detection_format import Coco80Class
 from PIL import Image
 
 from object_detection import (
     DatasetLabelSet,
-    DetectionBatch,
-    DetectionResult,
-    DetectorBackend,
     DetectorSettings,
-    ImageSize,
     LabelSet,
     ObjectDetector,
     PostProcessing,
+    RuntimeKind,
 )
+from object_detection.backends.detr import DetrFamily, DetrParameters
+from object_detection.backends.yolox import YoloxParameters
 from object_detection.cli import DetectCommand
-from object_detection.tensor_result import DetectionTensors
+from object_detection.result.tensors import DetectionTensors
 
 
 class StubDetector(ObjectDetector):
-    BACKENDS: ClassVar[frozenset[DetectorBackend]] = frozenset(DetectorBackend)
+    """
+    Finds ``rows`` in every image: a box relative to the image, a confidence and a class index each.
+    """
+
+    rows: ClassVar[list[tuple[tuple[float, float, float, float], float, int]]] = [((0.0, 0.0, 0.5, 0.5), 0.75, 0)]
     received_settings: ClassVar[list[DetectorSettings]] = []
     received_downloaders: ClassVar[list[ModelDownloader | None]] = []
 
     @property
     def label_set(self) -> LabelSet:
-        return DatasetLabelSet.COCO.label_set
+        return Coco80Class
 
     def _detect_mini_batch(
-        self, images: Sequence[Image.Image], post_processing: PostProcessing, class_indices: Int64Array | None
-    ) -> DetectionBatch:
-        results: list[DetectionResult] = [
-            DetectionResult.from_xyxy(
-                xyxy=np.array([[0.0, 0.0, image.width / 2, image.height / 2]]),
-                confidences=np.array([0.75]),
-                class_indices=np.array([0], dtype=np.int64),
-                label_set=self.label_set,
-                image_size=ImageSize.from_image(image),
-            )
-            for image in images
-        ]
-        return DetectionBatch.from_results(results)
-
-    def _detect_tensor_mini_batch(
-        self, images: Sequence[torch.Tensor], post_processing: PostProcessing, class_indices: Int64Array | None
+        self,
+        images: Sequence[Image.Image] | Sequence[torch.Tensor],
+        image_sizes: Sequence[ImageSize],
+        post_processing: PostProcessing,
+        class_indices: Int64Array | None,
     ) -> DetectionTensors:
-        raise NotImplementedError
+        rows: list[tuple[list[float], float, int]] = [
+            ([left * size.width, top * size.height, right * size.width, bottom * size.height], confidence, class_index)
+            for size in image_sizes
+            for (left, top, right, bottom), confidence, class_index in self.rows
+        ]
+        shape: tuple[int, int] = (len(images), len(self.rows))
+        return DetectionTensors(
+            boxes=Boxes2D(torch.tensor([box for box, _, _ in rows]).reshape(*shape, 4), Box2DFormat.XYXY),
+            confidences=torch.tensor([confidence for _, confidence, _ in rows]).reshape(shape),
+            class_indices=torch.tensor([class_index for _, _, class_index in rows]).reshape(shape),
+            label_set=self.label_set,
+            image_sizes=tuple(image_sizes),
+            is_valid=torch.ones(shape, dtype=torch.bool),
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -84,13 +91,13 @@ def run(*arguments: str | Path) -> tuple[str, str]:
 
 def test_list_presets() -> None:
     output, _ = run("--list-presets")
-    assert "d_fine/medium_coco" in output.splitlines()
-    assert "rf_detr/base" in output.splitlines()
+    assert "detr/d_fine/medium_coco" in output.splitlines()
+    assert "detr/rf_detr/base" in output.splitlines()
 
 
 def test_writes_detections_of_every_file(tmp_path: Path) -> None:
     write_images(tmp_path / "in", ["a.png", "b.jpg"])
-    output, warnings = run(tmp_path / "in", "--preset", "rt_detr/r18vd", "--output-directory", tmp_path / "out")
+    output, warnings = run(tmp_path / "in", "--preset", "detr/rt_detr/r18vd", "--output-directory", tmp_path / "out")
     assert warnings == ""
     assert output.splitlines()[0].endswith("a.png: 1 detections (1 person)")
     document: object = json.loads((tmp_path / "out" / "a.json").read_text(encoding="utf-8"))
@@ -98,7 +105,7 @@ def test_writes_detections_of_every_file(tmp_path: Path) -> None:
         "image": str(tmp_path / "in" / "a.png"),
         "width": 8,
         "height": 4,
-        "label_set": "coco",
+        "label_set": "coco80",
         "box_format": "xyxy",
         "detections": [
             {
@@ -114,7 +121,7 @@ def test_writes_detections_of_every_file(tmp_path: Path) -> None:
 
 def test_boxes_are_written_in_the_requested_format(tmp_path: Path) -> None:
     write_images(tmp_path, ["a.png"])
-    run(tmp_path / "a.png", "--preset", "detr/resnet_50", "--box-format", "cxcywh", "--output-directory", tmp_path)
+    run(tmp_path / "a.png", "--preset", "detr/detr/resnet_50", "--box-format", "cxcywh", "--output-directory", tmp_path)
     document: object = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
     assert isinstance(document, dict)
     assert document["box_format"] == "cxcywh"
@@ -126,7 +133,7 @@ def test_hub_options_reach_the_model_downloader(tmp_path: Path) -> None:
     run(
         tmp_path / "a.png",
         "--preset",
-        "detr/resnet_50",
+        "detr/detr/resnet_50",
         "--offline",
         "--hub-cache-directory",
         tmp_path / "cache",
@@ -141,9 +148,28 @@ def test_hub_options_reach_the_model_downloader(tmp_path: Path) -> None:
 def test_unusable_files_are_skipped(tmp_path: Path) -> None:
     write_images(tmp_path, ["good.png"])
     (tmp_path / "broken.png").write_bytes(b"not an image")
-    output, warnings = run(tmp_path, "--preset", "detr/resnet_50", "--output-directory", tmp_path / "out")
+    output, warnings = run(tmp_path, "--preset", "detr/detr/resnet_50", "--output-directory", tmp_path / "out")
     assert len(output.splitlines()) == 1
     assert "skipped 1 of 2" in warnings
+
+
+def test_nms_option_suppresses_overlapping_boxes_of_a_class(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        StubDetector,
+        "rows",
+        [((0.0, 0.0, 0.5, 1.0), 0.875, 0), ((0.0, 0.0, 0.5, 0.75), 0.75, 0), ((0.0, 0.0, 0.5, 1.0), 0.625, 2)],
+    )
+    write_images(tmp_path, ["a.png"])
+    arguments: tuple[str | Path, ...] = (
+        tmp_path / "a.png",
+        "--preset",
+        "detr/detr/resnet_50",
+        "--output-directory",
+        tmp_path,
+    )
+    assert run(*arguments)[0].endswith("3 detections (2 person, 1 car)\n")
+    assert run(*arguments, "--nms-iou-threshold", "0.6")[0].endswith("2 detections (1 person, 1 car)\n")
+    assert run(*arguments, "--nms-iou-threshold", "0.8")[0].endswith("3 detections (2 person, 1 car)\n")
 
 
 def test_overrides_reach_the_settings(tmp_path: Path) -> None:
@@ -153,7 +179,10 @@ def test_overrides_reach_the_settings(tmp_path: Path) -> None:
         "--weights",
         "my/model",
         "--backend",
-        "d_fine",
+        "detr",
+        "--parameters",
+        "family=d_fine",
+        "revision=v1",
         "--dataset-label-set",
         "objects365",
         "--classes",
@@ -174,30 +203,60 @@ def test_overrides_reach_the_settings(tmp_path: Path) -> None:
     )
     settings: DetectorSettings = StubDetector.received_settings[0]
     assert settings.weights == "my/model"
-    assert settings.backend is DetectorBackend.D_FINE
+    assert settings.backend_parameters == DetrParameters(family=DetrFamily.D_FINE, revision="v1")
     assert settings.dataset_label_set is DatasetLabelSet.OBJECTS365
     assert settings.post_processing == PostProcessing(
-        confidence_threshold=0.25, max_detections=7, class_names=("Person", "Car"), nms_iou_threshold=0.6
+        confidence_threshold=0.25, max_detections=7, class_names=("Person", "Car")
     )
     assert settings.batch_size == 3
+
+
+def test_onnx_files_are_named_with_their_runtime(tmp_path: Path) -> None:
+    write_images(tmp_path, ["a.png"])
+    run(
+        tmp_path / "a.png",
+        "--weights",
+        "helmets.onnx",
+        "--backend",
+        "yolox",
+        "--runtime",
+        "onnx",
+        "--parameters",
+        "input_width=640",
+        "input_height=384",
+        "class_names=[helmet,vest]",
+        "--output-directory",
+        tmp_path / "out",
+    )
+    (settings,) = StubDetector.received_settings
+    assert settings.runtime is RuntimeKind.ONNX
+    assert settings.backend_parameters == YoloxParameters(
+        input_width=640, input_height=384, class_names=("helmet", "vest")
+    )
 
 
 @pytest.mark.parametrize(
     "arguments",
     [
-        ("--preset", "d_fine/medium_coco"),
-        ("--preset", "d_fine/medium_coco", "--weights", "a/b", "--backend", "detr"),
+        ("--preset", "detr/d_fine/medium_coco"),
+        ("--preset", "detr/d_fine/medium_coco", "--weights", "a/b", "--backend", "detr"),
         ("--weights", "a/b"),
-        ("--preset", "d_fine/medium_coco", "--backend", "detr"),
-        ("--preset", "d_fine/gigantic"),
-        ("--preset", "d_fine/medium_coco", "--batch-size", "0"),
+        ("--weights", "a/b", "--backend", "detr"),
+        ("--weights", "a/b", "--backend", "detr", "--parameters", "family=unknown"),
+        ("--preset", "detr/d_fine/medium_coco", "--parameters", "family=detr"),
+        ("--preset", "detr/d_fine/medium_coco", "--backend", "detr"),
+        ("--preset", "yolox/nano_coco", "--runtime", "onnx"),
+        ("--weights", "yolox-nano", "--backend", "yolox", "--dataset-label-set", "coco80"),
+        ("--preset", "detr/d_fine/gigantic"),
+        ("--preset", "detr/d_fine/medium_coco", "--batch-size", "0"),
+        ("--preset", "detr/d_fine/medium_coco", "--nms-iou-threshold", "1.5"),
     ],
 )
 def test_invalid_arguments_exit_before_loading(tmp_path: Path, arguments: tuple[str, ...]) -> None:
     write_images(tmp_path, ["a.png"])
     output_arguments: tuple[str, ...] = (
         ()
-        if arguments == ("--preset", "d_fine/medium_coco")
+        if arguments == ("--preset", "detr/d_fine/medium_coco")
         else (
             "--output-directory",
             str(tmp_path / "out"),
@@ -212,4 +271,4 @@ def test_repeated_output_names_are_rejected(tmp_path: Path) -> None:
     write_images(tmp_path / "one", ["a.png"])
     write_images(tmp_path / "two", ["a.jpg"])
     with pytest.raises(SystemExit):
-        run(tmp_path, "--recursive", "--preset", "detr/resnet_50", "--output-directory", tmp_path / "out")
+        run(tmp_path, "--recursive", "--preset", "detr/detr/resnet_50", "--output-directory", tmp_path / "out")

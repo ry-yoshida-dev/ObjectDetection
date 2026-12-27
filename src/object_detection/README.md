@@ -2,32 +2,30 @@
 
 ## Overview
 
-Model-independent detector interface, settings and result types for closed-set object detection, the canonical dataset label sets, the YAML presets of every supported checkpoint, the backends implementing the interface, and the drawing of results.
+A detector interface that does not depend on the model: settings choose a backend and its weights, the detector takes images, and the results name classes the same way whatever ran. Everything about one backend is under `backends/`; `runtimes/` holds what several of them share to run a model file, and the rest is used by every backend.
 
 ## Components
 
 | Component | Description |
 | --------- | ----------- |
-| [detector.py](./detector.py) | `ObjectDetector`, the runtime-independent base with `detect`, `detect_images`, `iter_detect_images` and `detect_tensors`. |
-| [settings.py](./settings.py) | `DetectorSettings`, everything needed to load and run a detector; `build(model_downloader)` loads it after checking the downloader's use policy, `export_onnx` and `export_triton` export it. |
-| [detection_config.py](./detection_config.py) | `DetectionConfig`, the detector, model downloader (Hub settings), use policy and visualizer sections of one config (e.g. Hydra), built with `DictConfigHandler`. |
-| [preset_catalog.py](./preset_catalog.py) | `PresetCatalog`, listing and loading the YAML presets into `DetectorSettings`, and the catalog weights of each. |
-| [weights/](./weights/README.md) | `DETECTION_WEIGHTS`, the `ModelCatalog` of every preset checkpoint: pinned files, licensing and origin. |
-| [options/](./options/README.md) | Options composing `DetectorSettings`. |
-| [labels/](./labels/README.md) | Dataset label sets and the mapping of checkpoint output columns onto them. |
-| [config/](./config/README.md) | YAML presets of every backend. |
-| [result/](./result/README.md) | `DetectionBatch`, `DetectionResult`, `Detection`, `ImageSize`: results on the host as NumPy arrays. |
-| [tensor_result/](./tensor_result/README.md) | `DetectionTensors`, `PackedDetectionTensors`: results kept on the device as torch tensors. |
-| [images/](./images/README.md) | Accepted image inputs and their RGB conversion. |
-| [backends/](./backends/README.md) | Concrete detectors, one sub-package per model family. |
-| [exports/](./exports/README.md) | Export to ONNX files or a Triton model repository, and loading of exported detectors. |
+| [detector.py](./detector.py) | `ObjectDetector`, the loaded detector callers use, whatever its backend. |
+| [settings.py](./settings.py) | `DetectorSettings`, the `detector` section of a configuration: backend, its parameters, weights and runtime. |
+| [post_processing.py](./post_processing.py) | `PostProcessing`, which scored boxes become detections: threshold, number and classes. |
+| [presets.py](./presets.py) | `DETECTOR_PRESETS`, which loads the YAML presets by name. |
+| [weights.py](./weights.py) | `DETECTION_WEIGHTS`, the catalog of downloadable weights of every backend. |
+| [config.py](./config.py) | `DetectionConfig`, a whole configuration file: detector, weights downloader and drawing. |
+| [backends/](./backends/README.md) | The implementations, one folder per backend. |
+| [runtimes/](./runtimes/README.md) | What several backends share to run a published model file, by runtime. |
+| [config/](./config/README.md) | The YAML presets, by backend. |
+| [labels/](./labels/README.md) | The classes detectors report: those of public datasets, and custom ones. |
+| [result/](./result/README.md) | Detections, as NumPy arrays or as torch tensors on the device. |
+| [visualization/](./visualization/README.md) | Drawing of detections on images. |
 | [cli/](./cli/README.md) | The `object-detect` command. |
-| [visualization/](./visualization/README.md) | `DetectionVisualizer` and `DetectionStyle`, drawing results at any image resolution. |
 
 ## Examples
 
 ```python
-detector = settings.build()
+detector = DETECTOR_PRESETS.load("detr/d_fine/small_coco").build()
 
 result = detector.detect(image)
 batch = detector.detect_images(images, PostProcessing(class_names=("person", "bicycle")))

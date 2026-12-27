@@ -1,6 +1,10 @@
 import subprocess
 import sys
 
+import image_size
+
+import object_detection
+
 HEAVY_MODULES: tuple[str, ...] = (
     "torch",
     "torchvision",
@@ -10,7 +14,8 @@ HEAVY_MODULES: tuple[str, ...] = (
     "inference_engine",
     "image_container",
     "image_drawing",
-    "object_detection.backends.detr",
+    "ultralytics",
+    "object_detection.backends.detr.detector",
     "object_detection.settings",
 )
 
@@ -26,7 +31,7 @@ def test_package_import_loads_no_model_library() -> None:
     script: str = (
         "import sys\n"
         + "import object_detection\n"
-        + "object_detection.DatasetLabelSet.COCO.label_set\n"
+        + "object_detection.DatasetLabelSet.COCO80.class_type.labels()\n"
         + f"print(','.join(name for name in {HEAVY_MODULES!r} if name in sys.modules))\n"
     )
     assert run(script) == ""
@@ -46,3 +51,7 @@ def test_visualization_names_resolve_on_access() -> None:
         + "print(object_detection.DetectionVisualizer.__name__, object_detection.ColorMode.BY_CLASS.value)\n"
     )
     assert run(script) == "DetectionVisualizer by_class"
+
+
+def test_image_size_is_the_shared_class() -> None:
+    assert object_detection.ImageSize is image_size.ImageSize

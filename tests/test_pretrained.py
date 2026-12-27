@@ -1,20 +1,33 @@
 import dataclasses
 import io
 import urllib.request
+from importlib.util import find_spec
 
 import pytest
+from _pytest.mark import ParameterSet
 from PIL import Image
 
-from object_detection import DetectionResult, DetectorBackend, Device, ObjectDetector, PostProcessing, PresetCatalog
+from object_detection import (
+    DETECTOR_PRESETS,
+    DetectionResult,
+    Device,
+    ObjectDetector,
+    PostProcessing,
+)
 
 # Two cats on a couch with two remotes, from the COCO 2017 validation set.
 IMAGE_URL: str = "http://images.cocodataset.org/val2017/000000039769.jpg"
-PRESETS: list[tuple[DetectorBackend, str]] = [
-    (DetectorBackend.D_FINE, "nano_coco"),
-    (DetectorBackend.RT_DETR, "r18vd"),
-    (DetectorBackend.RF_DETR, "nano"),
-    (DetectorBackend.LW_DETR, "tiny_coco"),
-    (DetectorBackend.YOLOS, "tiny"),
+PRESETS: list[str | ParameterSet] = [
+    "detr/d_fine/nano_coco",
+    "detr/rt_detr/r18vd",
+    "detr/rf_detr/nano",
+    "detr/lw_detr/tiny_coco",
+    "detr/yolos/tiny",
+    "yolox/nano_coco",
+    pytest.param(
+        "ultralytics/yolo26n_coco",
+        marks=pytest.mark.skipif(find_spec("ultralytics") is None, reason="needs the extra ultralytics"),
+    ),
 ]
 
 
@@ -25,11 +38,11 @@ def cats() -> Image.Image:
 
 
 @pytest.mark.pretrained
-@pytest.mark.parametrize(("backend", "name"), PRESETS, ids=[f"{backend}/{name}" for backend, name in PRESETS])
-def test_real_checkpoints_find_the_cats_in_one_category(cats: Image.Image, backend: DetectorBackend, name: str) -> None:
-    detector: ObjectDetector = dataclasses.replace(PresetCatalog.load(backend, name), device=Device.CPU).build()
+@pytest.mark.parametrize("name", PRESETS)
+def test_real_checkpoints_find_the_cats_as_one_class(cats: Image.Image, name: str) -> None:
+    detector: ObjectDetector = dataclasses.replace(DETECTOR_PRESETS.load(name), device=Device.CPU).build()
     result: DetectionResult = detector.detect(cats)
-    cat_ids: list[int] = result.filter_by_class_names(["cat"]).category_ids.tolist()
+    cat_ids: list[int] = result.select(result.rows_of_classes(["cat"])).category_ids.tolist()
     assert len(cat_ids) >= 2
     assert set(cat_ids) == {17}
     people: DetectionResult = detector.detect(cats, PostProcessing(class_names=("person",)))

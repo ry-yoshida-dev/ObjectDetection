@@ -9,36 +9,47 @@ from typing import ClassVar, TextIO
 
 from geometry import Box2DFormat
 from hugging_face_account import HubSettings
-from inference_engine import Device, Precision
+from image_container import Extention, HighBitDepth, ImageFormat, ImageIterator
+from inference_engine import Device, Precision, RuntimeKind
 from model_downloader import ModelDownloader
+from omegaconf import OmegaConf
 
+from ..backends import DetectorBackend
 from ..labels import DatasetLabelSet
-from ..options import DetectorBackend, PostProcessing
-from ..preset_catalog import PresetCatalog
-from ..result import DetectionBatch
+from ..post_processing import PostProcessing
+from ..presets import DETECTOR_PRESETS
+from ..result.arrays import DetectionBatch
 from ..settings import DetectorSettings
-from .image_file_stream import ImageFileStream
-from .image_files import ImageFiles
 
 
 class DetectCommand:
     """
     Command line detecting objects in image files and directories.
 
-    Settings come from a packaged preset (``--preset d_fine/medium_coco``), a YAML file in the preset format
-    (``--config``) or a backend and weights (``--backend``, ``--weights``, optionally ``--dataset-label-set``); the
-    other options override them. Each image gets ``<stem>.json`` in the output directory, stating the ``box_format`` of
-    its boxes (the detector's own unless ``--box-format`` asks for another) and listing every detection with its box in
-    absolute pixels, confidence, class name, label set index and dataset category id. Checkpoints are fetched from the
-    Hugging Face Hub with the token of ``HF_TOKEN`` or the stored login, catalog weights at their pinned revision and
-    verified against their digests; ``--hub-cache-directory`` and ``--offline`` choose the cache and forbid requests.
-    Images are read one mini-batch at a time, upright as their EXIF orientation says; files that cannot be used are
-    reported on the error stream and skipped. Invalid arguments are reported before the model is loaded.
+    Settings come from a packaged preset (``--preset detr/d_fine/medium_coco``), a YAML file in the preset format
+    (``--config``) or weights with their backend (``--weights``, ``--backend detr``, ``--parameters family=d_fine`` and
+    optionally ``--dataset-label-set`` and ``--runtime``); the other options override them. Each image gets
+    ``<stem>.json`` in the output directory, stating the dataset of the classes (``null`` for a model trained on its
+    own) and the ``box_format`` of the boxes (the detector's own unless ``--box-format`` asks for another), and listing
+    every detection with its box in absolute pixels, confidence, class name, class index (``Coco80Class`` for COCO) and
+    dataset category id (``Coco90Class``). Weights are fetched with the token of ``HF_TOKEN`` or the stored login, those
+    of the catalog at their pinned revision and verified against their digests; ``--hub-cache-directory`` and
+    ``--offline`` choose the cache and forbid requests. Images are read one mini-batch at a time, upright as their EXIF
+    orientation says; files that cannot be used are reported on the error stream and skipped. Invalid arguments are
+    reported before the model is loaded.
 
     Installed as the ``object-detect`` script.
     """
 
-    PRESET_SEPARATOR: ClassVar[str] = "/"
+    IMAGE_EXTENSIONS: ClassVar[tuple[Extention, ...]] = (
+        Extention.JPG,
+        Extention.JPEG,
+        Extention.PNG,
+        Extention.BMP,
+        Extention.WEBP,
+        Extention.GIF,
+        Extention.TIFF,
+    )
 
     @classmethod
     def main(cls, arguments: Sequence[str] | None = None) -> None:
@@ -74,19 +85,30 @@ class DetectCommand:
         parser: argparse.ArgumentParser = cls._parser()
         namespace: argparse.Namespace = parser.parse_args(arguments)
         if namespace.list_presets:
-            cls._write_presets(output)
+            output.write("\n".join(DETECTOR_PRESETS.names()) + "\n")
             return
         if not namespace.images or namespace.output_directory is None:
             parser.error("images and --output-directory are required.")
         try:
-            image_paths: list[Path] = ImageFiles.find([Path(path) for path in namespace.images], namespace.recursive)
-            cls._validate_output_names(image_paths)
+            image_paths: list[str] = ImageIterator.find_paths(
+                namespace.images, is_recursive=namespace.recursive, extensions=cls.IMAGE_EXTENSIONS
+            )
+            ImageIterator.check_distinct_stems(image_paths)
             settings: DetectorSettings = cls._settings(parser, namespace)
+            nms_iou_threshold: float | None = namespace.nms_iou_threshold
+            if nms_iou_threshold is not None and not 0.0 <= nms_iou_threshold <= 1.0:
+                raise ValueError(f"--nms-iou-threshold must be in [0, 1]. got {nms_iou_threshold}")
         except (OSError, KeyError, TypeError, ValueError) as error:
             parser.error(str(error.args[0]) if error.args else repr(error))
         output_directory: Path = namespace.output_directory
         output_directory.mkdir(parents=True, exist_ok=True)
-        images: ImageFileStream = ImageFileStream(image_paths, warnings)
+        images: ImageIterator = ImageIterator(
+            ImageFormat.PIL,
+            image_paths,
+            high_bit_depth=HighBitDepth.RAISE,
+            is_unreadable_skipped=True,
+            warnings=warnings,
+        )
         hub_cache_directory: Path | None = namespace.hub_cache_directory
         model_downloader: ModelDownloader = ModelDownloader(
             hub_settings=HubSettings(
@@ -94,18 +116,25 @@ class DetectCommand:
                 is_offline=bool(namespace.offline),
             )
         )
-        box_format: Box2DFormat | None = None if namespace.box_format is None else Box2DFormat(namespace.box_format)
-        for batch in settings.build(model_downloader).iter_detect_batches(images):
-            paths: list[Path] = [images.pending_paths.popleft() for _ in range(len(batch))]
-            for path, document in zip(paths, cls._documents(paths, batch, box_format), strict=True):
+        box_format: Box2DFormat | None = namespace.box_format
+        for detected in settings.build(model_downloader).iter_detect_batches(images):
+            batch: DetectionBatch = (
+                detected
+                if nms_iou_threshold is None
+                else detected.select(detected.rows_after_suppression(nms_iou_threshold))
+            )
+            paths: list[str] = [images.pending_paths.popleft() for _ in range(len(batch))]
+            for path, document in zip(
+                paths, cls._documents(paths, batch, settings.dataset_label_set, box_format), strict=True
+            ):
                 text: str = json.dumps(document, indent=2, ensure_ascii=False)
-                (output_directory / f"{path.stem}.json").write_text(text + "\n", encoding="utf-8")
+                (output_directory / f"{Path(path).stem}.json").write_text(text + "\n", encoding="utf-8")
             output.write(
                 "".join(cls._summary(path, result.class_names) for path, result in zip(paths, batch, strict=True))
             )
             output.flush()
-        if images.skipped_paths:
-            warnings.write(f"skipped {len(images.skipped_paths)} of {len(image_paths)} image files.\n")
+        if images.skipped:
+            warnings.write(f"skipped {len(images.skipped)} of {len(image_paths)} image files.\n")
 
     @classmethod
     def _parser(cls) -> argparse.ArgumentParser:
@@ -115,17 +144,32 @@ class DetectCommand:
         parser.add_argument("images", nargs="*", help="image files or directories")
         parser.add_argument("--output-directory", type=Path, help="directory receiving <stem>.json")
         parser.add_argument("--recursive", action="store_true", help="search sub-directories too")
-        parser.add_argument("--preset", help="packaged preset as backend/name, e.g. d_fine/medium_coco")
+        parser.add_argument("--preset", help="packaged preset, e.g. detr/d_fine/medium_coco")
         parser.add_argument("--config", type=Path, help="YAML file in the preset format")
         parser.add_argument(
-            "--weights", help="catalog weights, Hugging Face Hub model id or local checkpoint; needs --backend"
+            "--weights",
+            help="catalog weights, or others in a form --backend takes, such as a local file; needs --backend",
         )
-        parser.add_argument("--backend", type=DetectorBackend, choices=list(DetectorBackend))
+        parser.add_argument(
+            "--backend", type=DetectorBackend, choices=list(DetectorBackend), help="implementation running --weights"
+        )
+        parser.add_argument(
+            "--parameters",
+            nargs="+",
+            metavar="NAME=VALUE",
+            help="parameters of --backend as in a preset, e.g. family=d_fine",
+        )
         parser.add_argument(
             "--dataset-label-set",
             type=DatasetLabelSet,
             choices=list(DatasetLabelSet),
-            help="dataset --weights was trained on; omitted takes the checkpoint's own labels",
+            help="classes of the dataset --weights was trained on; omitted for a model trained on its own classes",
+        )
+        parser.add_argument(
+            "--runtime",
+            type=RuntimeKind,
+            choices=list(RuntimeKind),
+            help="framework running --weights; omitted is pytorch, and ONNX files need onnx",
         )
         parser.add_argument("--classes", nargs="+", help="class names to detect, e.g. person car")
         parser.add_argument("--confidence-threshold", type=float)
@@ -136,8 +180,11 @@ class DetectCommand:
         parser.add_argument("--precision", type=Precision, choices=list(Precision))
         parser.add_argument(
             "--box-format",
-            choices=[box_format.value for box_format in Box2DFormat],
-            help="format of the written boxes; omitted keeps the detector's own (xyxy for every current backend)",
+            type=Box2DFormat,
+            choices=list(Box2DFormat),
+            metavar="FORMAT",
+            help=f"format of the written boxes, one of {', '.join(box_format.value for box_format in Box2DFormat)}; "
+            + "omitted keeps the detector's own",
         )
         parser.add_argument("--hub-cache-directory", type=Path, help="Hugging Face cache; omitted uses HF_HUB_CACHE")
         parser.add_argument("--offline", action="store_true", help="load checkpoints from the Hugging Face cache only")
@@ -149,21 +196,29 @@ class DetectCommand:
         sources: list[object] = [namespace.preset, namespace.config, namespace.weights]
         if sum(source is not None for source in sources) != 1:
             parser.error("exactly one of --preset, --config or --weights is required.")
-        if namespace.weights is None and (namespace.backend is not None or namespace.dataset_label_set is not None):
-            parser.error("--backend and --dataset-label-set only apply to --weights.")
+        weights_options: list[object] = [
+            namespace.backend,
+            namespace.parameters,
+            namespace.dataset_label_set,
+            namespace.runtime,
+        ]
+        if namespace.weights is None and any(option is not None for option in weights_options):
+            parser.error("--backend, --parameters, --dataset-label-set and --runtime only apply to --weights.")
         settings: DetectorSettings
         if namespace.preset is not None:
-            backend_name, _, preset_name = str(namespace.preset).partition(cls.PRESET_SEPARATOR)
-            settings = PresetCatalog.load(DetectorBackend(backend_name), preset_name)
+            settings = DETECTOR_PRESETS.load(namespace.preset)
         elif namespace.config is not None:
-            settings = PresetCatalog.load_file(namespace.config)
+            settings = DETECTOR_PRESETS.load_file(namespace.config)
         else:
             if namespace.backend is None:
                 parser.error("--weights needs --backend.")
+            assignments: list[str] = [] if namespace.parameters is None else namespace.parameters
             settings = DetectorSettings(
                 backend=namespace.backend,
+                parameters={str(name): value for name, value in OmegaConf.from_dotlist(assignments).items()},
                 weights=str(namespace.weights),
                 dataset_label_set=namespace.dataset_label_set,
+                runtime=RuntimeKind.PYTORCH if namespace.runtime is None else namespace.runtime,
             )
         post_processing: PostProcessing = settings.post_processing
         post_processing = replace(
@@ -175,9 +230,6 @@ class DetectCommand:
             max_detections=post_processing.max_detections
             if namespace.max_detections is None
             else namespace.max_detections,
-            nms_iou_threshold=post_processing.nms_iou_threshold
-            if namespace.nms_iou_threshold is None
-            else namespace.nms_iou_threshold,
         )
         return replace(
             settings,
@@ -188,15 +240,8 @@ class DetectCommand:
         )
 
     @staticmethod
-    def _validate_output_names(image_paths: Sequence[Path]) -> None:
-        stem_counts: Counter[str] = Counter(path.stem for path in image_paths)
-        repeated_stems: list[str] = sorted(stem for stem, count in stem_counts.items() if count > 1)
-        if repeated_stems:
-            raise ValueError(f"images would overwrite each other's output, sharing the names {repeated_stems}.")
-
-    @staticmethod
     def _documents(
-        paths: Sequence[Path], batch: DetectionBatch, box_format: Box2DFormat | None
+        paths: Sequence[str], batch: DetectionBatch, dataset: DatasetLabelSet | None, box_format: Box2DFormat | None
     ) -> list[dict[str, object]]:
         # Every field is converted and listed once for the whole mini-batch, then cut into the rows of each image.
         written_format: Box2DFormat = batch.box_format if box_format is None else box_format
@@ -206,15 +251,15 @@ class DetectCommand:
             ("class_index", written.class_indices.tolist()),
             ("category_id", written.category_ids.tolist()),
             ("confidence", written.confidences.tolist()),
-            ("box", written.box_values.tolist()),
+            ("box", written.boxes.value.tolist()),
         ]
-        offsets: list[int] = written.offsets.tolist()
+        offsets: list[int] = written.row_groups.offsets.tolist()
         return [
             {
-                "image": str(path),
+                "image": path,
                 "width": image_size.width,
                 "height": image_size.height,
-                "label_set": written.label_set.name,
+                "label_set": None if dataset is None else dataset.value,
                 "box_format": written_format.value,
                 "detections": [
                     {name: values[row] for name, values in columns}
@@ -225,16 +270,7 @@ class DetectCommand:
         ]
 
     @staticmethod
-    def _summary(path: Path, class_names: Sequence[str]) -> str:
+    def _summary(path: str, class_names: Sequence[str]) -> str:
         counts: Counter[str] = Counter(class_names)
         listed: str = ", ".join(f"{count} {name}" for name, count in counts.most_common())
         return f"{path}: {len(class_names)} detections{f' ({listed})' if listed else ''}\n"
-
-    @classmethod
-    def _write_presets(cls, output: TextIO) -> None:
-        names: list[str] = [
-            f"{backend.value}{cls.PRESET_SEPARATOR}{name}"
-            for backend in DetectorBackend
-            for name in PresetCatalog.names(backend)
-        ]
-        output.write("\n".join(names) + "\n")
