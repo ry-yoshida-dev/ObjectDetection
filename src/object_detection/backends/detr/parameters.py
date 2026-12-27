@@ -11,6 +11,7 @@ from .family import DetrFamily
 if TYPE_CHECKING:
     from ...settings import DetectorSettings
     from .detector import DetrDetector
+    from .export.onnx import DetrOnnxSource
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -21,7 +22,7 @@ class DetrParameters(DetectorParameters):
     Everything else that differs between checkpoints, such as the input size and the labels of the output columns, is
     read from the checkpoint. ``weights`` of the settings is the name or repository id of catalog weights, a local
     checkpoint directory or another Hub repository; with ``runtime`` ``onnx`` or ``triton``, it is a directory
-    ``DetrExporter`` wrote.
+    ``DetectorExporter`` wrote.
 
     Attributes
     ----------
@@ -82,3 +83,24 @@ class DetrParameters(DetectorParameters):
         from .detector import DetrDetector
 
         return DetrDetector.load(settings, self, model_downloader)
+
+    @override
+    def onnx_source(self, settings: DetectorSettings, model_downloader: ModelDownloader) -> DetrOnnxSource:
+        """
+        Load the checkpoint ``settings.weights`` names, for export.
+
+        Parameters
+        ----------
+        settings : DetectorSettings
+            Settings holding these parameters.
+        model_downloader : ModelDownloader
+            Downloader with its Hub settings and use policy.
+
+        Returns
+        -------
+        DetrOnnxSource
+            Loaded checkpoint.
+        """
+        from .export.onnx import DetrOnnxSource
+
+        return DetrOnnxSource.load(settings, self, model_downloader)

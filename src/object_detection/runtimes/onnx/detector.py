@@ -8,7 +8,7 @@ import torch
 from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
-from inference_engine import GraphRuntime, HostUpload, RuntimeKind
+from inference_engine import HostUpload, ModelRuntime, RuntimeKind
 from license_kit import UseAssessment
 from model_downloader import DownloadedModel, ModelDownloader
 from PIL import Image
@@ -27,18 +27,18 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
     """
     Base of the detectors that run a published ONNX file taking letterboxed images.
 
-    It opens the graph, letterboxes the images, maps the boxes back to them and keeps the best detections. A backend
+    It opens the model, letterboxes the images, maps the boxes back to them and keeps the best detections. A backend
     says how its model expects the pixels (``_letterbox``, ``_normalize``), reads its outputs (``_decode``) and, when
-    the graph does not do it itself, removes overlapping boxes (``_suppress``).
+    the model does not do it itself, removes overlapping boxes (``_suppress``).
 
-    Every step but the suppression runs on the device the graph returns its outputs on.
+    Every step but the suppression runs on the device the model returns its outputs on.
     """
 
     def __init__(
         self,
         settings: DetectorSettings,
         parameters: ParametersT,
-        graph: GraphRuntime,
+        model: ModelRuntime,
         *,
         use_assessment: UseAssessment | None = None,
     ) -> None:
@@ -49,23 +49,23 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
             Settings of the backend.
         parameters : ParametersT
             Parameters of the settings.
-        graph : GraphRuntime
-            The graph, taking images of shape (B, 3, ``input_height``, ``input_width``) as its only input.
+        model : ModelRuntime
+            The model, taking images of shape (B, 3, ``input_height``, ``input_width``) as its only input.
         use_assessment : UseAssessment | None
             Assessment of the intended use the weights were loaded for, or None when no use policy was checked.
 
         Raises
         ------
         ValueError
-            If the graph takes more than one input.
+            If the model takes more than one input.
         KeyError
             If ``settings.post_processing`` names a class the label set lacks.
         """
         super().__init__(settings, use_assessment=use_assessment)
-        if len(graph.input_names) != 1:
-            raise ValueError(f"the graph must take images as its only input. got {graph.input_names}")
+        if len(model.input_names) != 1:
+            raise ValueError(f"the model must take images as its only input. got {model.input_names}")
         self._parameters: ParametersT = parameters
-        self._graph: GraphRuntime = graph
+        self._model: ModelRuntime = model
         self._label_set: LabelSet = parameters.label_set(settings)
         self._input_size: ImageSize = ImageSize(width=parameters.input_width, height=parameters.input_height)
         self.class_indices_of(settings.post_processing)
@@ -102,16 +102,16 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
             use_assessment: UseAssessment | None = model_downloader.assess(
                 DETECTION_WEIGHTS, settings.weights, licensing=settings.weights_license
             )
-            graph: GraphRuntime = settings.open_graph(Path(), str(parameters.triton_model_name))
-            return cls(settings, parameters, graph, use_assessment=use_assessment)
-        model: DownloadedModel = model_downloader.resolve(
+            model: ModelRuntime = settings.open_model(Path(), str(parameters.triton_model_name))
+            return cls(settings, parameters, model, use_assessment=use_assessment)
+        file: DownloadedModel = model_downloader.resolve(
             DETECTION_WEIGHTS, settings.weights, licensing=settings.weights_license
         )
         return cls(
             settings,
             parameters,
-            settings.open_graph(model.path.parent, model.path.name),
-            use_assessment=model.assessment,
+            settings.open_model(file.path.parent, file.path.name),
+            use_assessment=file.assessment,
         )
 
     @property
@@ -136,7 +136,7 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
     @abstractmethod
     def _normalize(self, inputs: torch.Tensor) -> torch.Tensor:
         """
-        Turn RGB values in ``[0, 255]`` of shape (B, 3, H, W) into what the graph takes.
+        Turn RGB values in ``[0, 255]`` of shape (B, 3, H, W) into what the model takes.
         """
 
     @abstractmethod
@@ -148,7 +148,7 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
 
     def _suppress(self, detections: PackedDetectionTensors) -> PackedDetectionTensors:
         """
-        Remove overlapping boxes; as it stands, for graphs that have done so themselves, keep every one.
+        Remove overlapping boxes; as it stands, for models that have done so themselves, keep every one.
         """
         return detections
 
@@ -161,9 +161,9 @@ class OnnxDetector[ParametersT: OnnxParameters](ObjectDetector):
         class_indices: Int64Array | None,
     ) -> DetectionTensors:
         letterboxes: list[Letterbox] = [self._letterbox(size) for size in image_sizes]
-        inputs: torch.Tensor = Letterbox.stack(images, letterboxes, self._input_size, self._graph.tensor_device)
-        outputs: dict[str, torch.Tensor] = self._graph.run_tensors(
-            {self._graph.input_names[0]: self._normalize(inputs)}
+        inputs: torch.Tensor = Letterbox.stack(images, letterboxes, self._input_size, self._model.tensor_device)
+        outputs: dict[str, torch.Tensor] = self._model.run_tensors(
+            {self._model.input_names[0]: self._normalize(inputs)}
         )
         input_boxes, confidences, classes = self._decode(outputs)
         device: torch.device = confidences.device

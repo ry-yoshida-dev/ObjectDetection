@@ -235,7 +235,7 @@ class ObjectDetector(ABC):
         Returns
         -------
         DetectionTensors
-            Detections of every image, in input order, on the device the graph returned its outputs on: the runtime
+            Detections of every image, in input order, on the device the model returned its outputs on: the runtime
             device for PyTorch.
 
         Raises

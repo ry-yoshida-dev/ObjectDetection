@@ -5,6 +5,33 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break
 the API.
 
+## [Unreleased]
+
+### Changed
+
+- `detr` checkpoints are declared and located by ModelDownloader and loaded by the new dependency ModelLoader. Pinned
+  revisions, digests, licenses and dataset terms are unchanged.
+- **Breaking:** `DetrCheckpointConfig.read` takes a `model_loader.transformers.TransformersLoader`.
+- Depends on inference-engine 0.3.0, model-downloader 0.4.0 and model-loader 0.1.0.
+- **Breaking:** checkpoints of every backend are exported by `object_detection.DetectorExporter`, which replaces
+  `backends.detr.export.DetrExporter`: `DetrExporter().export(...)` is `DetectorExporter().export(...)` with the same
+  arguments. A backend says what is exported in `DetectorParameters.onnx_source`. Existing exports load unchanged.
+- **Breaking:** `backends.detr.graph.DetrGraph` is `backends.detr.module.DetrModule`, and the `graph` argument of the
+  detectors is `model`.
+
+### Removed
+
+- **Breaking:** what ModelDownloader and ModelLoader provide in place of `object_detection.backends.detr`:
+
+| Old | New |
+| --- | --- |
+| `weights.DetrWeightsPublisher` | `model_downloader.TransformersPublisher`, whose `weights` takes the files as one tuple |
+| `weights.checkpoint_file.DetrCheckpointFile` | `model_downloader.TransformersFile`, with `PROCESSOR` as `IMAGE_PROCESSOR` |
+| `checkpoint.DetrCheckpointSource.resolve(settings, parameters, model_downloader)` | `model_downloader.locate(DETECTION_WEIGHTS, settings.weights, licensing=settings.weights_license, revision=parameters.revision)` |
+| `DetrCheckpointSource.keywords`, `use_assessment` | `keywords` and `assessment` of the `model_downloader.TransformersLocation` it returns |
+| `DetrCheckpointSource.location`, `config_values()`, `load_processor()` | `location`, `load_configuration()` and `load_image_processor()` of `TransformersLoader(location.keywords)` |
+| `DetrCheckpointSource.load_model()` | `TransformersLoader.load_model(checkpoint.model_class())`, with the `DetrCheckpointConfig` of the checkpoint |
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

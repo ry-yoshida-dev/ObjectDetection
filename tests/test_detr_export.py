@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from conftest import CheckpointFactory, coco_labels_of
-from inference_engine import GraphExportSettings
+from inference_engine import OnnxExportSettings
 from inference_engine.testing import InProcessTritonServer
 from PIL import Image
 
@@ -14,6 +14,7 @@ from object_detection import (
     DatasetLabelSet,
     DetectionResult,
     DetectorBackend,
+    DetectorExporter,
     DetectorSettings,
     Device,
     OnnxAccelerator,
@@ -23,10 +24,11 @@ from object_detection import (
     TritonProtocol,
 )
 from object_detection.backends.detr import DetrFamily
-from object_detection.backends.detr.export import DetrExporter, DetrExportManifest
+from object_detection.backends.detr.export import DetrExportManifest
+from object_detection.backends.detr.export.onnx import DetrOnnxSource
 
 URL: str = "localhost:8000"
-EXPORTABLE: list[DetrFamily] = sorted(DetrExporter.EXPORTABLE_FAMILIES)
+EXPORTABLE: list[DetrFamily] = sorted(DetrOnnxSource.EXPORTABLE_FAMILIES)
 IMAGES: list[Image.Image] = [
     Image.fromarray(np.random.default_rng(1).integers(0, 256, (60, 80, 3), dtype=np.uint8)),
     Image.fromarray(np.random.default_rng(2).integers(0, 256, (90, 40, 3), dtype=np.uint8)),
@@ -59,7 +61,7 @@ def onnx_exports(checkpoint_factory: CheckpointFactory, tmp_path_factory: pytest
     for family in EXPORTABLE:
         directories[family.value] = tmp_path_factory.mktemp(f"{family.value}_onnx")
         settings: DetectorSettings = torch_settings(checkpoint_factory(family, coco_labels_of(family)), family)
-        DetrExporter().export(settings, directories[family.value])
+        DetectorExporter().export(settings, directories[family.value])
     return directories
 
 
@@ -89,8 +91,8 @@ def test_triton_detector_matches_the_pytorch_detector(
     settings: DetectorSettings = torch_settings(
         checkpoint_factory(DetrFamily.RF_DETR, "category_id_coco_placeholders"), DetrFamily.RF_DETR
     )
-    DetrExporter().export(
-        settings, tmp_path, GraphExportSettings(runtime=RuntimeKind.TRITON, triton_model_name_prefix="rf_detr")
+    DetectorExporter().export(
+        settings, tmp_path, OnnxExportSettings(runtime=RuntimeKind.TRITON, triton_model_name_prefix="rf_detr")
     )
     server: InProcessTritonServer = InProcessTritonServer(
         tmp_path / DetrExportManifest.TRITON_REPOSITORY_DIRECTORY, protocol, URL
@@ -125,6 +127,15 @@ def test_unverified_families_and_exports_are_not_exported(
         checkpoint_factory(DetrFamily.D_FINE, "contiguous_coco_darknet_names"), DetrFamily.D_FINE
     )
     with pytest.raises(ValueError, match="cannot be exported"):
-        DetrExporter().export(settings, tmp_path)
+        DetectorExporter().export(settings, tmp_path)
     with pytest.raises(ValueError, match="runtime"):
-        DetrExporter().export(dataclasses.replace(settings, runtime=RuntimeKind.ONNX), tmp_path)
+        DetectorExporter().export(dataclasses.replace(settings, runtime=RuntimeKind.ONNX), tmp_path)
+
+
+def test_backends_without_checkpoints_to_export_are_refused(tmp_path: Path) -> None:
+    settings: DetectorSettings = DetectorSettings(
+        backend=DetectorBackend.ULTRALYTICS, weights="yolo26n.pt", dataset_label_set=DatasetLabelSet.COCO80
+    )
+    with pytest.raises(ValueError, match="backend ultralytics cannot be exported"):
+        DetectorExporter().export(settings, tmp_path / "export")
+    assert not (tmp_path / "export").exists()

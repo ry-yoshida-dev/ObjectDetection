@@ -2,7 +2,6 @@
 
 from model_downloader import ModelWeights
 
-from .publisher import DetrWeightsPublisher
 from .tables.conditional_detr import CONDITIONAL_DETR_WEIGHTS
 from .tables.d_fine import D_FINE_WEIGHTS
 from .tables.dab_detr import DAB_DETR_WEIGHTS
@@ -28,4 +27,4 @@ DETR_WEIGHTS: tuple[ModelWeights, ...] = (
 )
 """Every checkpoint the ``detr`` presets name; ``DETECTION_WEIGHTS`` takes them in."""
 
-__all__ = ["DETR_WEIGHTS", "DetrWeightsPublisher"]
+__all__ = ["DETR_WEIGHTS"]

@@ -3,7 +3,7 @@ from enum import StrEnum
 
 class DetrTensorName(StrEnum):
     """
-    Inputs and outputs of a DETR model, by the names ``transformers`` and exported graphs give them.
+    Inputs and outputs of a DETR model, by the names ``transformers`` and exported models give them.
 
     Attributes
     ----------

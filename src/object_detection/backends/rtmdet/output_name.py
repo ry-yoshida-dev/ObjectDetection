@@ -3,7 +3,7 @@ from enum import StrEnum
 
 class RtmdetOutputName(StrEnum):
     """
-    Outputs of a detection graph mmdeploy exported.
+    Outputs of a detection model mmdeploy exported.
 
     Attributes
     ----------

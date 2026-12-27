@@ -2,22 +2,11 @@
 
 ## Overview
 
-Export of checkpoints to an ONNX file, or to a model repository a Triton server serves, which `DetrDetector` then runs instead of the PyTorch model. RF-DETR, LW-DETR, DETR, Conditional DETR and YOLOS can be exported.
+What is specific to DETR in an export, which `DetrDetector` runs instead of the PyTorch model. RF-DETR, LW-DETR, DETR, Conditional DETR and YOLOS can be exported. `DetectorExporter` writes the export (see [export/](../../../export/README.md)).
 
 ## Components
 
 | Component | Description |
 | --------- | ----------- |
-| [exporter.py](./exporter.py) | `DetrExporter`, which writes the graph and what loading it needs. |
+| [onnx/](./onnx/README.md) | What the export to ONNX needs of a checkpoint. |
 | [manifest.py](./manifest.py) | `DetrExportManifest`, the record of what was exported, read when the export is loaded. |
-| [image_axis.py](./image_axis.py) | `DetrImageAxis`, the input axes whose length a graph may leave open. |
-
-## Examples
-
-```python
-settings = DETECTOR_PRESETS.load("detr/rf_detr/base")
-DetrExporter().export(settings, Path("exports/rf_detr_base"))
-detector = dataclasses.replace(settings, weights="exports/rf_detr_base", runtime=RuntimeKind.ONNX).build()
-
-DetrExporter().export(settings, Path("exports/rf_detr_triton"), GraphExportSettings(runtime=RuntimeKind.TRITON))
-```

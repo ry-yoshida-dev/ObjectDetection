@@ -1,11 +1,25 @@
 from dataclasses import dataclass
 from typing import ClassVar, cast
 
+from model_loader.transformers import TransformersLoader
+from transformers import (
+    ConditionalDetrForObjectDetection,
+    DabDetrForObjectDetection,
+    DeformableDetrForObjectDetection,
+    DetrForObjectDetection,
+    DFineForObjectDetection,
+    LwDetrForObjectDetection,
+    PreTrainedModel,
+    RfDetrForObjectDetection,
+    RTDetrForObjectDetection,
+    RTDetrV2ForObjectDetection,
+    YolosForObjectDetection,
+)
+
 from ....labels import DatasetLabelSet
 from ..class_scoring import DetrClassScoring
 from ..family import DetrFamily
 from .label_columns import DetrLabelColumns
-from .source import DetrCheckpointSource
 
 
 @dataclass(frozen=True)
@@ -32,14 +46,14 @@ class DetrCheckpointConfig:
     is_focal_loss_used: bool | None
 
     @classmethod
-    def read(cls, source: DetrCheckpointSource) -> "DetrCheckpointConfig":
+    def read(cls, loader: TransformersLoader) -> "DetrCheckpointConfig":
         """
         Read the configuration of a checkpoint or export directory.
 
         Parameters
         ----------
-        source : DetrCheckpointSource
-            Hub repository or local directory holding ``config.json``.
+        loader : TransformersLoader
+            Loader of the Hub repository or local directory holding ``config.json``.
 
         Returns
         -------
@@ -54,8 +68,8 @@ class DetrCheckpointConfig:
             If its ``model_type`` is of no ``DetrFamily``, or it has no ``id2label`` of string labels keyed by
             integers.
         """
-        location: str = source.location
-        values: dict[str, object] = source.config_values()
+        location: str = loader.location
+        values: dict[str, object] = loader.load_configuration()
         model_type: object = values.get("model_type")
         raw_id2label: object = values.get("id2label")
         use_focal_loss: object = values.get("use_focal_loss")
@@ -93,6 +107,37 @@ class DetrCheckpointConfig:
         """
         if self.family is not family:
             raise ValueError(f"the checkpoint is of the family {self.family}, not {family}.")
+
+    def model_class(self) -> type[PreTrainedModel]:
+        """
+        Find the ``transformers`` class that loads the weights of the checkpoint.
+
+        Returns
+        -------
+        type[PreTrainedModel]
+            Object detection model of the family.
+        """
+        match self.family:
+            case DetrFamily.D_FINE:
+                return DFineForObjectDetection
+            case DetrFamily.RF_DETR:
+                return RfDetrForObjectDetection
+            case DetrFamily.RT_DETR:
+                return RTDetrForObjectDetection
+            case DetrFamily.RT_DETR_V2:
+                return RTDetrV2ForObjectDetection
+            case DetrFamily.LW_DETR:
+                return LwDetrForObjectDetection
+            case DetrFamily.DETR:
+                return DetrForObjectDetection
+            case DetrFamily.DEFORMABLE_DETR:
+                return DeformableDetrForObjectDetection
+            case DetrFamily.CONDITIONAL_DETR:
+                return ConditionalDetrForObjectDetection
+            case DetrFamily.DAB_DETR:
+                return DabDetrForObjectDetection
+            case DetrFamily.YOLOS:
+                return YolosForObjectDetection
 
     def class_scoring(self) -> DetrClassScoring:
         """

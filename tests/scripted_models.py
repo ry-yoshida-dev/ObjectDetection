@@ -3,12 +3,12 @@ from pathlib import Path
 from typing import override
 
 import torch
-from inference_engine import Array, GraphRuntime, OnnxExporter
+from inference_engine import Array, ModelRuntime, OnnxExporter
 
 
-class ScriptedGraph(GraphRuntime):
+class ScriptedModel(ModelRuntime):
     """
-    Graph that returns given outputs, one row of them per image, and keeps the inputs it was run on.
+    Model that returns given outputs, one row of them per image, and keeps the inputs it was run on.
     """
 
     def __init__(self, outputs: Mapping[str, torch.Tensor]) -> None:
@@ -35,7 +35,7 @@ class ScriptedGraph(GraphRuntime):
 
 class ScriptedModule(torch.nn.Module):
     """
-    ``ScriptedGraph`` as a module that can be exported; the images only take part with weight 0.
+    ``ScriptedModel`` as a module that can be exported; the images only take part with weight 0.
     """
 
     def __init__(self, outputs: Mapping[str, torch.Tensor]) -> None:

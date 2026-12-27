@@ -19,12 +19,12 @@ class DetectorBackend(StrEnum):
         DETR and its successors in Hugging Face ``transformers`` (RT-DETR, D-FINE, RF-DETR, YOLOS and others);
         ``DetrParameters`` names the family.
     RTMDET : str
-        RTMDet, as ONNX graphs exported by OpenMMLab's mmdeploy.
+        RTMDet, as ONNX files exported by OpenMMLab's mmdeploy.
     ULTRALYTICS : str
         YOLO26, YOLO11 and the other detection models of the Ultralytics library, which the extra ``ultralytics``
         installs; library and weights are under AGPL-3.0.
     YOLOX : str
-        YOLOX, as the ONNX graphs its authors publish.
+        YOLOX, as the ONNX files its authors publish.
     """
 
     DETR = "detr"

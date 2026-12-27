@@ -17,7 +17,7 @@ class YoloxParameters(OnnxParameters):
     """
     Parameters of YOLOX: the ``parameters`` section of ``DetectorSettings`` with ``backend: yolox``.
 
-    The graph is one exported by ``tools/export_onnx.py`` of the YOLOX repository without ``--decode_in_inference``, as
+    The model is one exported by ``tools/export_onnx.py`` of the YOLOX repository without ``--decode_in_inference``, as
     every published one is; it predicts boxes at every grid cell, so overlapping ones are removed here. The defaults
     are those of ``demo/ONNXRuntime/onnx_inference.py``.
 
@@ -49,7 +49,7 @@ class YoloxParameters(OnnxParameters):
     @override
     def build_detector(self, settings: DetectorSettings, model_downloader: ModelDownloader) -> YoloxDetector:
         """
-        Open the graph ``settings.weights`` names.
+        Open the model ``settings.weights`` names.
 
         Parameters
         ----------

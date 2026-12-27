@@ -6,10 +6,10 @@ import torch
 from .tensor_name import DetrTensorName
 
 
-class DetrGraph(torch.nn.Module):
+class DetrModule(torch.nn.Module):
     """
-    A ``transformers`` detection model reduced to one input and two outputs: the graph PyTorch runs and
-    ``DetrExporter`` writes to ONNX, so every runtime gives ``DetrDetector`` the same outputs.
+    A ``transformers`` detection model reduced to one input and two outputs: the model PyTorch runs and
+    ``DetectorExporter`` writes to ONNX, so every runtime gives ``DetrDetector`` the same outputs.
     """
 
     INPUT_NAMES: ClassVar[tuple[str, ...]] = (DetrTensorName.PIXEL_VALUES.value,)

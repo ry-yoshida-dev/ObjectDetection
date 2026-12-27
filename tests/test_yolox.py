@@ -12,7 +12,7 @@ from inference_engine.testing import InProcessTritonServer
 from model_downloader import ModelDownloader
 from object_detection_format import Coco80Class
 from PIL import Image
-from scripted_graphs import ScriptedGraph, export_scripted
+from scripted_models import ScriptedModel, export_scripted
 
 from object_detection import (
     DatasetLabelSet,
@@ -64,10 +64,10 @@ def settings(
     )
 
 
-def detector(checked: DetectorSettings, graph: ScriptedGraph) -> YoloxDetector:
+def detector(checked: DetectorSettings, model: ScriptedModel) -> YoloxDetector:
     parameters: object = checked.backend_parameters
     assert isinstance(parameters, YoloxParameters)
-    return YoloxDetector(checked, parameters, graph)
+    return YoloxDetector(checked, parameters, model)
 
 
 def random_predictions(image_count: int) -> torch.Tensor:
@@ -153,7 +153,7 @@ def test_detections_equal_a_plain_reference(agnostic: bool) -> None:
     sizes: list[ImageSize] = [ImageSize(width=80, height=60), ImageSize(width=150, height=90)]
     predictions: torch.Tensor = random_predictions(2)
     batch: DetectionBatch = detector(
-        settings(options, batch_size=2, is_nms_class_agnostic=agnostic), ScriptedGraph({"output": predictions})
+        settings(options, batch_size=2, is_nms_class_agnostic=agnostic), ScriptedModel({"output": predictions})
     ).detect_images([Image.new("RGB", (size.width, size.height)) for size in sizes])
     for image, size in enumerate(sizes):
         expected: list[Row] = reference(predictions[image], size, options, agnostic=agnostic)
@@ -162,11 +162,11 @@ def test_detections_equal_a_plain_reference(agnostic: bool) -> None:
 
 
 def test_images_are_letterboxed_in_bgr() -> None:
-    graph: ScriptedGraph = ScriptedGraph({"output": random_predictions(2)})
-    detector(settings(PostProcessing(), batch_size=2), graph).detect_images(
+    model: ScriptedModel = ScriptedModel({"output": random_predictions(2)})
+    detector(settings(PostProcessing(), batch_size=2), model).detect_images(
         [Image.new("RGB", (48, 64), (10, 20, 30)), Image.new("RGB", (30, 7), (10, 20, 30))]
     )
-    (images,) = graph.received
+    (images,) = model.received
     assert images.shape == (2, 3, INPUT.height, INPUT.width)
     # 48x64 keeps its size; 30x7 is enlarged 3.2 times to 96x22.4, whose fraction is cut off.
     for image, (width, height) in zip(images, [(48, 64), (96, 22)], strict=True):
@@ -179,19 +179,19 @@ def test_tensors_give_the_same_detections_as_images() -> None:
     generator: np.random.Generator = np.random.default_rng(3)
     pixels: np.ndarray[tuple[int, ...], np.dtype[np.uint8]] = generator.integers(0, 256, (45, 70, 3), dtype=np.uint8)
     options: PostProcessing = PostProcessing(confidence_threshold=0.3)
-    graphs: list[ScriptedGraph] = [ScriptedGraph({"output": random_predictions(1)}) for _ in range(2)]
-    from_image: DetectionBatch = detector(settings(options), graphs[0]).detect_images([Image.fromarray(pixels)])
+    models: list[ScriptedModel] = [ScriptedModel({"output": random_predictions(1)}) for _ in range(2)]
+    from_image: DetectionBatch = detector(settings(options), models[0]).detect_images([Image.fromarray(pixels)])
     from_tensor: DetectionBatch = (
-        detector(settings(options), graphs[1]).detect_tensors([torch.from_numpy(pixels).permute(2, 0, 1)]).to_batch()
+        detector(settings(options), models[1]).detect_tensors([torch.from_numpy(pixels).permute(2, 0, 1)]).to_batch()
     )
-    assert torch.equal(graphs[0].received[0], graphs[1].received[0])
+    assert torch.equal(models[0].received[0], models[1].received[0])
     np.testing.assert_array_equal(from_image.xyxy, from_tensor.xyxy)
     np.testing.assert_array_equal(from_image.confidences, from_tensor.confidences)
 
 
 def test_only_the_wanted_classes_are_detected() -> None:
     options: PostProcessing = PostProcessing(confidence_threshold=0.2, class_names=("Vest",))
-    result: DetectionResult = detector(settings(options), ScriptedGraph({"output": random_predictions(1)})).detect(
+    result: DetectionResult = detector(settings(options), ScriptedModel({"output": random_predictions(1)})).detect(
         Image.new("RGB", (96, 64))
     )
     assert len(result) > 0
@@ -200,14 +200,14 @@ def test_only_the_wanted_classes_are_detected() -> None:
 
 def test_an_image_without_detections() -> None:
     result: DetectionResult = detector(
-        settings(PostProcessing()), ScriptedGraph({"output": torch.zeros(1, len(cells()), 8)})
+        settings(PostProcessing()), ScriptedModel({"output": torch.zeros(1, len(cells()), 8)})
     ).detect(Image.new("RGB", (96, 64)))
     assert len(result) == 0
 
 
-def test_a_graph_for_other_classes_or_sizes_is_refused() -> None:
+def test_a_model_for_other_classes_or_sizes_is_refused() -> None:
     with pytest.raises(ValueError, match="3 classes"):
-        detector(settings(PostProcessing()), ScriptedGraph({"output": torch.zeros(1, len(cells()), 85)})).detect(
+        detector(settings(PostProcessing()), ScriptedModel({"output": torch.zeros(1, len(cells()), 85)})).detect(
             Image.new("RGB", (96, 64))
         )
 

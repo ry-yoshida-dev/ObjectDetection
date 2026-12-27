@@ -189,11 +189,10 @@ Export a checkpoint once, then run it on ONNX Runtime:
 ```python
 from pathlib import Path
 
-from object_detection import RuntimeKind
-from object_detection.backends.detr.export import DetrExporter
+from object_detection import DetectorExporter, RuntimeKind
 
 settings = DETECTOR_PRESETS.load("detr/rf_detr/base")
-DetrExporter().export(settings, Path("exports/rf_detr_base"))
+DetectorExporter().export(settings, Path("exports/rf_detr_base"))
 detector = dataclasses.replace(settings, weights="exports/rf_detr_base", runtime=RuntimeKind.ONNX).build()
 ```
 

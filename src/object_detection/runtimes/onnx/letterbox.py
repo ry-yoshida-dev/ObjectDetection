@@ -12,7 +12,7 @@ from PIL import Image
 @dataclass(frozen=True, kw_only=True)
 class Letterbox:
     """
-    How one image lies in the input of a graph: resized, in the top left corner, with a gray border on the right and
+    How one image lies in the input of a model: resized, in the top left corner, with a gray border on the right and
     below.
 
     The backends round the resized size and map boxes back in their own ways, as the code their models were trained

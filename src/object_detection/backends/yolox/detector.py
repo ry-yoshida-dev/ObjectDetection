@@ -41,7 +41,7 @@ class YoloxDetector(OnnxDetector[YoloxParameters]):
         expected: tuple[int, int] = (grid.cell_count, 5 + len(self._label_set))
         if predictions.ndim != 3 or tuple(predictions.shape[1:]) != expected:
             raise ValueError(
-                f"for {self._input_size} and {len(self._label_set)} classes the graph must return shape "
+                f"for {self._input_size} and {len(self._label_set)} classes the model must return shape "
                 + f"(B, {expected[0]}, {expected[1]}). got {tuple(predictions.shape)}"
             )
         class_scores, classes = predictions[..., 5:].max(2)

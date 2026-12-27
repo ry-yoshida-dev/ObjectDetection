@@ -17,7 +17,7 @@ class RtmdetParameters(OnnxParameters):
     """
     Parameters of RTMDet: the ``parameters`` section of ``DetectorSettings`` with ``backend: rtmdet``.
 
-    The graph is one mmdeploy exported, ``end2end.onnx``, which removes overlapping boxes itself. Its thresholds were
+    The model is one mmdeploy exported, ``end2end.onnx``, which removes overlapping boxes itself. Its thresholds were
     fixed at the export and cannot be changed here: in the packaged weights, boxes overlapping a better one with an IoU
     above 0.5 and boxes scoring below 0.05 are gone, and at most 100 remain (``detail.json`` of the archives). A lower
     ``confidence_threshold`` therefore finds nothing more.
@@ -26,7 +26,7 @@ class RtmdetParameters(OnnxParameters):
     @override
     def build_detector(self, settings: DetectorSettings, model_downloader: ModelDownloader) -> RtmdetDetector:
         """
-        Open the graph ``settings.weights`` names.
+        Open the model ``settings.weights`` names.
 
         Parameters
         ----------

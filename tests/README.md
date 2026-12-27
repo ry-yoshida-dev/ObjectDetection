@@ -10,7 +10,7 @@ Unit tests on tiny random checkpoints built locally, so no weights are downloade
 | --------- | ----------- |
 | [conftest.py](./conftest.py) | The `--run-pretrained` option and shared fixtures, among them `isolated_login`, which hides every real Hub token. |
 | [tiny_checkpoints.py](./tiny_checkpoints.py) | Tiny configurations and processors of every `DetrFamily`. |
-| [scripted_graphs.py](./scripted_graphs.py) | ONNX graphs, in memory or in a file, that return given outputs. |
+| [scripted_models.py](./scripted_models.py) | ONNX files, in memory or in a file, that return given outputs. |
 | [data/](./data) | `id2label` of real checkpoints, one file per numbering of columns, and the label tables of 0.2.1, which the class enums must equal. |
 | [test_package_import.py](./test_package_import.py) | Import without loading `torch` or `transformers`. |
 | [test_label_sets.py](./test_label_sets.py) | Class enums, the two COCO numberings and lookup by name, against the published label tables. |
@@ -21,7 +21,7 @@ Unit tests on tiny random checkpoints built locally, so no weights are downloade
 | [test_batch.py](./test_batch.py) | Packed batches against the results of each image: selection, sorting, suppression, empty images. |
 | [test_tensors.py](./test_tensors.py) | Device-resident results, packing and the host transfer into batches. |
 | [test_weights.py](./test_weights.py) | The pinned catalog weights, licensing and origin of every preset, and use policies on catalog, local and exported checkpoints. |
-| [test_detr_checkpoint_source.py](./test_detr_checkpoint_source.py) | Where catalog, local and other Hub checkpoints load from, with the Hub settings of every call, without network access. |
+| [test_detr_checkpoint.py](./test_detr_checkpoint.py) | Where the detector and exporter load catalog, local and other Hub checkpoints from, without network access, and the model class of every family. |
 | [test_detr_query_decoder.py](./test_detr_query_decoder.py) | Decoding, including equivalence with `transformers` post-processing. |
 | [test_row_aligned_data.py](./test_row_aligned_data.py) | Embeddings and keypoints following detections through every operation, in both forms. |
 | [test_detector.py](./test_detector.py) | Loading and detecting with every family, on images and on tensors (CUDA and MPS when available). |

@@ -1,5 +1,5 @@
 """
-The ONNX graphs the YOLOX authors publish, trained on COCO.
+The ONNX files the YOLOX authors publish, trained on COCO.
 
 Files: release 0.1.1rc0 of https://github.com/Megvii-BaseDetection/YOLOX, those ``demo/ONNXRuntime/README.md`` links;
 sizes and sha256 are of the files downloaded in December 2026. License: the repository, releases included, is under

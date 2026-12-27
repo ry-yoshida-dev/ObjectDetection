@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 
     from .config import DetectionConfig
     from .detector import ObjectDetector
+    from .export import DetectorExporter
     from .presets import DETECTOR_PRESETS
     from .result.tensors import DetectionTensors, PackedDetectionTensors
     from .settings import DetectorSettings
@@ -63,6 +64,7 @@ _LAZY_MODULES: dict[str, str] = {
     "TritonModelConfig": "inference_engine",
     "TritonProtocol": "inference_engine",
     "DetectionConfig": f"{__name__}.config",
+    "DetectorExporter": f"{__name__}.export",
     "ObjectDetector": f"{__name__}.detector",
     "DETECTOR_PRESETS": f"{__name__}.presets",
     "ImageInput": "image_container",
@@ -103,6 +105,7 @@ __all__ = [
     "DetectionTensors",
     "DetectionVisualizer",
     "DetectorBackend",
+    "DetectorExporter",
     "DetectorSettings",
     "Device",
     "DrawOrder",

@@ -1,5 +1,5 @@
 """
-The RTMDet ONNX graphs OpenMMLab publishes: two person detectors. The models with the 80 COCO classes exist only as
+The RTMDet ONNX files OpenMMLab publishes: two person detectors. The models with the 80 COCO classes exist only as
 PyTorch checkpoints.
 
 Files: archives in ``onnx_sdk/`` of OpenMMLab's download server, exported by mmdeploy 1.2.0 from the checkpoints that

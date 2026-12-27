@@ -31,7 +31,7 @@ def settings(
 
 
 @pytest.mark.parametrize("backend", [DetectorBackend.YOLOX, DetectorBackend.RTMDET])
-def test_settings_must_suit_a_graph(backend: DetectorBackend) -> None:
+def test_settings_must_suit_a_model(backend: DetectorBackend) -> None:
     with pytest.raises(ValueError, match="set runtime to onnx or triton"):
         settings(backend, {}, runtime=RuntimeKind.PYTORCH)
     with pytest.raises(ValueError, match="triton_model_name"):

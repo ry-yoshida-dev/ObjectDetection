@@ -35,9 +35,10 @@ dependencies = [
     "image-container>=0.4.0",
     "image-drawing>=0.2.1",
     "image-size>=0.1.0",
-    "inference-engine>=0.2.0",
+    "inference-engine>=0.3.0",
     "license-kit>=0.3.0",
-    "model-downloader>=0.2.0",
+    "model-downloader>=0.4.0",
+    "model-loader[transformers]>=0.1.0",
     "object-detection-format>=0.3.0",
 ]
 
@@ -49,8 +50,8 @@ Homepage = "https://github.com/ry-yoshida-dev/ObjectDetection"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/ObjectDetection/issues"
 
 [project.optional-dependencies]
-onnx = ["inference-engine[onnx]>=0.2.0"]
-triton = ["inference-engine[triton]>=0.2.0"]
+onnx = ["inference-engine[onnx]>=0.3.0"]
+triton = ["inference-engine[triton]>=0.3.0"]
 # The real DETR, Deformable DETR, Conditional DETR and DAB-DETR checkpoints build their ResNet backbone through timm.
 timm = ["timm>=1.0"]
 # AGPL-3.0. The library runs ONNX files with onnx and onnxruntime, which it does not depend on.
@@ -113,7 +114,7 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {array-type = false, array-utility = false, cartesian-axis-3d = false, color = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, file-handler = false, geometry = false, handedness-rotation = false, hugging-face-account = false, image-container = false, image-drawing = false, image-size = false, inference-engine = false, license-kit = false, model-downloader = false, object-detection-format = false, rotation = false, units = false}
+exclude-newer-package = {array-type = false, array-utility = false, cartesian-axis-3d = false, color = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, file-handler = false, geometry = false, handedness-rotation = false, hugging-face-account = false, image-container = false, image-drawing = false, image-size = false, inference-engine = false, license-kit = false, model-downloader = false, model-loader = false, object-detection-format = false, rotation = false, units = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"
@@ -133,5 +134,6 @@ image-drawing = {index = "ry-yoshida-dev"}
 image-size = {index = "ry-yoshida-dev"}
 license-kit = {index = "ry-yoshida-dev"}
 model-downloader = {index = "ry-yoshida-dev"}
+model-loader = {index = "ry-yoshida-dev"}
 object-detection-format = {index = "ry-yoshida-dev"}
 inference-engine = {index = "ry-yoshida-dev"}

@@ -19,8 +19,6 @@ The ImageNet terms also leave redistribution of the weights, as is or modified, 
 
 | Component | Description |
 | --------- | ----------- |
-| [publisher.py](./publisher.py) | `DetrWeightsPublisher`, the Hub owner of one family's checkpoints, with which the tables declare each. |
-| [checkpoint_file.py](./checkpoint_file.py) | `DetrCheckpointFile`, the files of a checkpoint. |
 | [tables/](./tables/README.md) | The checkpoints of each family, with their sources. |
 
 ## Examples

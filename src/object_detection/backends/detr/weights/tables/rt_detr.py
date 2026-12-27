@@ -15,12 +15,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
 
-from ..checkpoint_file import DetrCheckpointFile
-from ..publisher import DetrWeightsPublisher
-
-_PUBLISHER: DetrWeightsPublisher = DetrWeightsPublisher(
+_PUBLISHER: TransformersPublisher = TransformersPublisher(
     owner="PekingU",
     origin=WorkOrigin(
         authors="Yian Zhao et al., Baidu",
@@ -34,140 +31,154 @@ RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
     _PUBLISHER.weights(
         "rtdetr_r18vd",
         "ac77a11ff0170a41b771c03264987f8ce2b0d753",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="fe87a5a30f5daf298d10794c7682a63b6107986f97d6a770ba948d89e4340093",
-            size_bytes=80904152,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="8493be71f51a1c0a741f8f71ec151039227579379de7bcba047c0470d9320c3c",
-            size_bytes=5267,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
-            size_bytes=841,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="fe87a5a30f5daf298d10794c7682a63b6107986f97d6a770ba948d89e4340093",
+                size_bytes=80904152,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="8493be71f51a1c0a741f8f71ec151039227579379de7bcba047c0470d9320c3c",
+                size_bytes=5267,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
+                size_bytes=841,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
     _PUBLISHER.weights(
         "rtdetr_r34vd",
         "826c5207a5d14863c6dbfe2722a8f7971ac615f5",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="a56f8da8a466f7080bd82dbe43f31a7ed913785facd346179c54a2747eda0a94",
-            size_bytes=125978744,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="1fc29669099fe1ac946337db5f042929f8be001f07b56805510486f40885fffe",
-            size_bytes=5209,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
-            size_bytes=841,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="a56f8da8a466f7080bd82dbe43f31a7ed913785facd346179c54a2747eda0a94",
+                size_bytes=125978744,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="1fc29669099fe1ac946337db5f042929f8be001f07b56805510486f40885fffe",
+                size_bytes=5209,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
+                size_bytes=841,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
     _PUBLISHER.weights(
         "rtdetr_r50vd",
         "df939e661d8c52e80608d1ec566561aabd25a4e7",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="5263d5521eff3e356f6cd8a371fd5dfb891725beda5f713674f79669115cdc64",
-            size_bytes=172175856,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="2ed2a305c51eef46715eb755a02b2a266ecfb752936cc9574bb5714601c2742d",
-            size_bytes=5113,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
-            size_bytes=841,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="5263d5521eff3e356f6cd8a371fd5dfb891725beda5f713674f79669115cdc64",
+                size_bytes=172175856,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="2ed2a305c51eef46715eb755a02b2a266ecfb752936cc9574bb5714601c2742d",
+                size_bytes=5113,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
+                size_bytes=841,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
     _PUBLISHER.weights(
         "rtdetr_r101vd",
         "666b771116612e6e54adfdcb31a1b326f7595fbf",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="6e84ee96c6e65b7de0f29980e5cf6c89c9e497a752d7a3dc53f84d5ea7224285",
-            size_bytes=307331000,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="c3c92941ad4fff444aa49bb294c52282e6157d5837b3fb966db222a060b9cce9",
-            size_bytes=5172,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
-            size_bytes=841,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="6e84ee96c6e65b7de0f29980e5cf6c89c9e497a752d7a3dc53f84d5ea7224285",
+                size_bytes=307331000,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="c3c92941ad4fff444aa49bb294c52282e6157d5837b3fb966db222a060b9cce9",
+                size_bytes=5172,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
+                size_bytes=841,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
     _PUBLISHER.weights(
         "rtdetr_r18vd_coco_o365",
         "386c43855d01bcd966e548f3296fbd2cd2a2a40b",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="eadade7a507b87cabe5d6a75b935dbd9fc59b1b843f36f7e3b24eafc856c0774",
-            size_bytes=80904152,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="8493be71f51a1c0a741f8f71ec151039227579379de7bcba047c0470d9320c3c",
-            size_bytes=5267,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
-            size_bytes=841,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="eadade7a507b87cabe5d6a75b935dbd9fc59b1b843f36f7e3b24eafc856c0774",
+                size_bytes=80904152,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="8493be71f51a1c0a741f8f71ec151039227579379de7bcba047c0470d9320c3c",
+                size_bytes=5267,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
+                size_bytes=841,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
     _PUBLISHER.weights(
         "rtdetr_r50vd_coco_o365",
         "457857cec8ac28ddede40ecee9eed2beca321af8",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="59abc0b00bea0cc8f7e9ce053c29189a348605bb337123609a7fe02e4ea830a0",
-            size_bytes=172175856,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="2ed2a305c51eef46715eb755a02b2a266ecfb752936cc9574bb5714601c2742d",
-            size_bytes=5113,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
-            size_bytes=841,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="59abc0b00bea0cc8f7e9ce053c29189a348605bb337123609a7fe02e4ea830a0",
+                size_bytes=172175856,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="2ed2a305c51eef46715eb755a02b2a266ecfb752936cc9574bb5714601c2742d",
+                size_bytes=5113,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
+                size_bytes=841,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
     _PUBLISHER.weights(
         "rtdetr_r101vd_coco_o365",
         "ff44b69152a72cc752677665fb4539507d56a99d",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="48681f4087d220273d86b052001e19b738d1d1e54f02dfe98d71f4e7957458c5",
-            size_bytes=307331000,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="c3c92941ad4fff444aa49bb294c52282e6157d5837b3fb966db222a060b9cce9",
-            size_bytes=5172,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
-            size_bytes=841,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="48681f4087d220273d86b052001e19b738d1d1e54f02dfe98d71f4e7957458c5",
+                size_bytes=307331000,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="c3c92941ad4fff444aa49bb294c52282e6157d5837b3fb966db222a060b9cce9",
+                size_bytes=5172,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a",
+                size_bytes=841,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),

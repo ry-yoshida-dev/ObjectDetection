@@ -10,12 +10,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
 
-from ..checkpoint_file import DetrCheckpointFile
-from ..publisher import DetrWeightsPublisher
-
-_PUBLISHER: DetrWeightsPublisher = DetrWeightsPublisher(
+_PUBLISHER: TransformersPublisher = TransformersPublisher(
     owner="microsoft",
     origin=WorkOrigin(
         authors="Depu Meng et al., Microsoft Research Asia",
@@ -29,20 +26,22 @@ CONDITIONAL_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
     _PUBLISHER.weights(
         "conditional-detr-resnet-50",
         "8f8795fb7c319c7862d4f4cd699e76bb09cf2593",
-        SnapshotFile(
-            path=DetrCheckpointFile.WEIGHTS,
-            sha256="e8553b4fa875b7d67d15609e140f969563742b4ee17b75d9095612a8f00d3ed8",
-            size_bytes=174168748,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.CONFIG,
-            sha256="fcfbd78ef41c09c7c03deec222f54f5cbb0f48df1b8ab63c7a8a7c6b07fc921d",
-            size_bytes=4430,
-        ),
-        SnapshotFile(
-            path=DetrCheckpointFile.PROCESSOR,
-            sha256="02fc8fed4724f0c24e7a402805c741c68de93e6693df9a392fa31357330eb9a6",
-            size_bytes=301,
+        (
+            SnapshotFile(
+                path=TransformersFile.WEIGHTS,
+                sha256="e8553b4fa875b7d67d15609e140f969563742b4ee17b75d9095612a8f00d3ed8",
+                size_bytes=174168748,
+            ),
+            SnapshotFile(
+                path=TransformersFile.CONFIG,
+                sha256="fcfbd78ef41c09c7c03deec222f54f5cbb0f48df1b8ab63c7a8a7c6b07fc921d",
+                size_bytes=4430,
+            ),
+            SnapshotFile(
+                path=TransformersFile.IMAGE_PROCESSOR,
+                sha256="02fc8fed4724f0c24e7a402805c741c68de93e6693df9a392fa31357330eb9a6",
+                size_bytes=301,
+            ),
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),

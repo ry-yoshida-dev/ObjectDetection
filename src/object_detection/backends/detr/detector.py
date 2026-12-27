@@ -5,9 +5,10 @@ from typing import override
 import torch
 from array_type import Int64Array
 from image_size import ImageSize
-from inference_engine import GraphRuntime, RuntimeKind, TorchGraphRuntime, TorchRuntime
+from inference_engine import ModelRuntime, RuntimeKind, TorchModelRuntime, TorchRuntime
 from license_kit import UseAssessment
-from model_downloader import ModelDownloader
+from model_downloader import ModelDownloader, TransformersLocation
+from model_loader.transformers import TransformersLoader
 from PIL import Image
 from transformers.image_processing_utils import BaseImageProcessor
 
@@ -17,10 +18,10 @@ from ...post_processing import PostProcessing
 from ...result.tensors import DetectionTensors
 from ...settings import DetectorSettings
 from ...weights import DETECTION_WEIGHTS
-from .checkpoint import DetrCheckpointConfig, DetrCheckpointSource, DetrLabelColumns
+from .checkpoint import DetrCheckpointConfig, DetrLabelColumns
 from .class_scoring import DetrClassScoring
 from .export import DetrExportManifest
-from .graph import DetrGraph
+from .module import DetrModule
 from .parameters import DetrParameters
 from .pixel_batch import DetrPixelBatch
 from .query_decoder import DetrQueryDecoder
@@ -29,10 +30,10 @@ from .tensor_name import DetrTensorName
 
 class DetrDetector(ObjectDetector):
     """
-    Detector of the ``detr`` backend: runs a checkpoint of any ``DetrFamily``, or its export, on any graph runtime.
+    Detector of the ``detr`` backend: runs a checkpoint of any ``DetrFamily``, or its export, on any model runtime.
 
-    The checkpoint's image processor prepares each image, on the device the PyTorch graph runs on (else where the
-    images are), a ``GraphRuntime`` (PyTorch, ONNX Runtime or Triton) scores every query through ``run_tensors``, so
+    The checkpoint's image processor prepares each image, on the device the PyTorch model runs on (else where the
+    images are), a ``ModelRuntime`` (PyTorch, ONNX Runtime or Triton) scores every query through ``run_tensors``, so
     its outputs stay on the device the runtime leaves them on, and a ``DetrQueryDecoder`` maps the scores onto the label
     set on that device. The families share this path: they differ only in processor settings, read from the
     checkpoint, and in ``DetrClassScoring``.
@@ -42,7 +43,7 @@ class DetrDetector(ObjectDetector):
         self,
         settings: DetectorSettings,
         processor: BaseImageProcessor,
-        graph: GraphRuntime,
+        model: ModelRuntime,
         label_columns: DetrLabelColumns,
         scoring: DetrClassScoring,
         *,
@@ -55,8 +56,8 @@ class DetrDetector(ObjectDetector):
             Settings of the ``detr`` backend.
         processor : BaseImageProcessor
             Image processor of the checkpoint.
-        graph : GraphRuntime
-            Graph from ``pixel_values`` to ``logits`` and ``pred_boxes``, as ``DetrGraph`` defines it.
+        model : ModelRuntime
+            Model from ``pixel_values`` to ``logits`` and ``pred_boxes``, as ``DetrModule`` defines it.
         label_columns : DetrLabelColumns
             Class of every classifier column.
         scoring : DetrClassScoring
@@ -67,22 +68,22 @@ class DetrDetector(ObjectDetector):
         Raises
         ------
         ValueError
-            If the graph has other inputs or outputs.
+            If the model has other inputs or outputs.
         KeyError
             If ``settings.post_processing`` names a class the label set lacks.
         """
         super().__init__(settings, use_assessment=use_assessment)
-        if graph.input_names != DetrGraph.INPUT_NAMES or graph.output_names != DetrGraph.OUTPUT_NAMES:
+        if model.input_names != DetrModule.INPUT_NAMES or model.output_names != DetrModule.OUTPUT_NAMES:
             raise ValueError(
-                f"the graph must map {DetrGraph.INPUT_NAMES} to {DetrGraph.OUTPUT_NAMES}. "
-                + f"got {graph.input_names} to {graph.output_names}"
+                f"the model must map {DetrModule.INPUT_NAMES} to {DetrModule.OUTPUT_NAMES}. "
+                + f"got {model.input_names} to {model.output_names}"
             )
         self._processor: BaseImageProcessor = processor
-        self._graph: GraphRuntime = graph
+        self._model: ModelRuntime = model
         self._label_columns: DetrLabelColumns = label_columns
         self._decoder: DetrQueryDecoder = DetrQueryDecoder(scoring, label_columns)
         self._preprocessing_device: torch.device | None = (
-            graph.runtime.device if isinstance(graph, TorchGraphRuntime) else None
+            model.runtime.device if isinstance(model, TorchModelRuntime) else None
         )
         self.class_indices_of(settings.post_processing)
 
@@ -123,32 +124,39 @@ class DetrDetector(ObjectDetector):
         manifest: DetrExportManifest | None = None
         if settings.runtime is not RuntimeKind.PYTORCH:
             manifest = cls._read_manifest(settings, parameters)
-        source: DetrCheckpointSource
+        location: TransformersLocation
         if manifest is None:
-            source = DetrCheckpointSource.resolve(settings, parameters, model_downloader)
+            location = model_downloader.locate(
+                DETECTION_WEIGHTS,
+                settings.weights,
+                licensing=settings.weights_license,
+                revision=parameters.revision,
+            )
         else:
-            source = DetrCheckpointSource(
+            location = TransformersLocation(
                 keywords=model_downloader.hub_settings.pretrained_keywords(settings.weights),
-                use_assessment=model_downloader.assess(
+                weights=None,
+                assessment=model_downloader.assess(
                     DETECTION_WEIGHTS, manifest.source_weights, licensing=settings.weights_license
                 ),
             )
-        checkpoint: DetrCheckpointConfig = DetrCheckpointConfig.read(source)
+        loader: TransformersLoader = TransformersLoader(location.keywords)
+        checkpoint: DetrCheckpointConfig = DetrCheckpointConfig.read(loader)
         checkpoint.validate(parameters.family)
         scoring: DetrClassScoring = checkpoint.class_scoring()
         label_columns: DetrLabelColumns = checkpoint.label_columns(settings.dataset_label_set)
-        processor: BaseImageProcessor = source.load_processor()
-        graph: GraphRuntime
+        processor: BaseImageProcessor = loader.load_image_processor()
+        model: ModelRuntime
         if manifest is None:
-            graph = TorchGraphRuntime(
-                DetrGraph(source.load_model()),
+            model = TorchModelRuntime(
+                DetrModule(loader.load_model(checkpoint.model_class())),
                 TorchRuntime(settings.device, settings.precision),
-                DetrGraph.INPUT_NAMES,
-                DetrGraph.OUTPUT_NAMES,
+                DetrModule.INPUT_NAMES,
+                DetrModule.OUTPUT_NAMES,
             )
         else:
-            graph = settings.open_graph(Path(settings.weights), manifest.detector)
-        return cls(settings, processor, graph, label_columns, scoring, use_assessment=source.use_assessment)
+            model = settings.open_model(Path(settings.weights), manifest.detector)
+        return cls(settings, processor, model, label_columns, scoring, use_assessment=location.assessment)
 
     @property
     @override
@@ -182,11 +190,7 @@ class DetrDetector(ObjectDetector):
             raise ValueError(
                 f"{settings.weights} was exported from a {manifest.family} checkpoint, not {parameters.family}."
             )
-        if manifest.runtime is not settings.runtime:
-            raise ValueError(
-                f"{settings.weights} was exported for runtime {manifest.runtime}, not {settings.runtime}; "
-                + "export the checkpoint again for this runtime."
-            )
+        manifest.check_runtime(settings.runtime, Path(settings.weights))
         return manifest
 
     @override
@@ -200,7 +204,7 @@ class DetrDetector(ObjectDetector):
         parts: list[DetectionTensors] = []
         order: list[int] = []
         for batch in DetrPixelBatch.group(self._processor, images, self._preprocessing_device):
-            outputs: dict[str, torch.Tensor] = self._graph.run_tensors(
+            outputs: dict[str, torch.Tensor] = self._model.run_tensors(
                 {DetrTensorName.PIXEL_VALUES: batch.pixel_values}
             )
             detections, _ = self._decoder.decode(

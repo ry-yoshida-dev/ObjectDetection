@@ -16,7 +16,7 @@ from license_kit import (
     UsePolicy,
     UseRestrictionError,
 )
-from model_downloader import HubSnapshot, ModelDownloader, ModelWeights, SnapshotFile, UnknownModelError, WeightFormat
+from model_downloader import HubSnapshot, ModelDownloader, ModelWeights, UnknownModelError, WeightFormat
 
 from object_detection import (
     DETECTION_WEIGHTS,
@@ -31,8 +31,6 @@ from object_detection import (
 )
 from object_detection.backends.detr import DetrFamily
 from object_detection.backends.detr.export import DetrExportManifest
-from object_detection.backends.detr.weights import DetrWeightsPublisher
-from object_detection.backends.detr.weights.checkpoint_file import DetrCheckpointFile
 
 COMMIT: re.Pattern[str] = re.compile(r"[0-9a-f]{40}")
 SHA256: re.Pattern[str] = re.compile(r"[0-9a-f]{64}")
@@ -242,21 +240,3 @@ def test_catalog_weights_take_neither_a_license_nor_a_revision() -> None:
                 parameters={"family": DetrFamily.DETR.value, "revision": "main"},
                 weights=weights,
             )
-
-
-def test_checkpoint_families_declare_the_files_from_pretrained_reads() -> None:
-    family: DetrWeightsPublisher = DetrWeightsPublisher(
-        owner="me", origin=DETECTION_WEIGHTS.get("detr-resnet-50").origin, weights_license=License.MIT
-    )
-    digest: str = "0" * 64
-    weights_file, config_file, processor_file = (SnapshotFile(path=path, sha256=digest) for path in DetrCheckpointFile)
-    weights: ModelWeights = family.weights(
-        "helmets", "main", weights_file, config_file, processor_file, (DatasetTerms.COCO,)
-    )
-    assert weights.name == "helmets"
-    assert weights.snapshot is not None and weights.snapshot.repository_id == "me/helmets"
-    assert weights.weights_license == License.MIT
-    with pytest.raises(ValueError, match="files of me/helmets"):
-        family.weights("helmets", "main", config_file, weights_file, processor_file, ())
-    with pytest.raises(ValueError):
-        DetrWeightsPublisher(owner="not/an/owner", origin=weights.origin, weights_license=License.MIT)

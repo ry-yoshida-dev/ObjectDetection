@@ -3,7 +3,7 @@ from typing import ClassVar, override
 import torch
 from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
-from inference_engine import DeviceConstant, GraphRuntime
+from inference_engine import DeviceConstant, ModelRuntime
 from license_kit import UseAssessment
 
 from ...runtimes.onnx.detector import OnnxDetector
@@ -18,7 +18,7 @@ class RtmdetDetector(OnnxDetector[RtmdetParameters]):
     Detector of the ``rtmdet`` backend.
 
     Images are resized and normalized as the test pipeline of every RTMDet config of mmdetection does, which
-    ``pipeline.json`` next to the published graphs repeats.
+    ``pipeline.json`` next to the published models repeats.
     """
 
     BGR_MEAN: ClassVar[tuple[float, float, float]] = (103.53, 116.28, 123.675)
@@ -28,7 +28,7 @@ class RtmdetDetector(OnnxDetector[RtmdetParameters]):
         self,
         settings: DetectorSettings,
         parameters: RtmdetParameters,
-        graph: GraphRuntime,
+        model: ModelRuntime,
         *,
         use_assessment: UseAssessment | None = None,
     ) -> None:
@@ -39,21 +39,21 @@ class RtmdetDetector(OnnxDetector[RtmdetParameters]):
             Settings of the ``rtmdet`` backend.
         parameters : RtmdetParameters
             Parameters of the settings.
-        graph : GraphRuntime
-            Graph from images to the outputs of ``RtmdetOutputName``.
+        model : ModelRuntime
+            Model from images to the outputs of ``RtmdetOutputName``.
         use_assessment : UseAssessment | None
             Assessment of the intended use the weights were loaded for, or None when no use policy was checked.
 
         Raises
         ------
         ValueError
-            If the graph has other inputs or outputs.
+            If the model has other inputs or outputs.
         KeyError
             If ``settings.post_processing`` names a class the label set lacks.
         """
-        super().__init__(settings, parameters, graph, use_assessment=use_assessment)
-        if set(graph.output_names) != set(RtmdetOutputName):
-            raise ValueError(f"the graph must return {[str(n) for n in RtmdetOutputName]}. got {graph.output_names}")
+        super().__init__(settings, parameters, model, use_assessment=use_assessment)
+        if set(model.output_names) != set(RtmdetOutputName):
+            raise ValueError(f"the model must return {[str(n) for n in RtmdetOutputName]}. got {model.output_names}")
         self._mean: DeviceConstant = DeviceConstant(self.BGR_MEAN, (1, 3, 1, 1))
         self._standard_deviation: DeviceConstant = DeviceConstant(self.BGR_STANDARD_DEVIATION, (1, 3, 1, 1))
 

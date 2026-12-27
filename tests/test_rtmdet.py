@@ -3,7 +3,7 @@ import pytest
 import torch
 from object_detection_format import PersonClass
 from PIL import Image
-from scripted_graphs import ScriptedGraph
+from scripted_models import ScriptedModel
 
 from object_detection import (
     DETECTOR_PRESETS,
@@ -24,7 +24,7 @@ MEAN: tuple[float, float, float] = (103.53, 116.28, 123.675)
 STANDARD_DEVIATION: tuple[float, float, float] = (57.375, 57.12, 58.395)
 
 
-def detector(graph: ScriptedGraph, post_processing: PostProcessing) -> RtmdetDetector:
+def detector(model: ScriptedModel, post_processing: PostProcessing) -> RtmdetDetector:
     settings: DetectorSettings = DetectorSettings(
         backend=DetectorBackend.RTMDET,
         parameters={"input_width": 64, "input_height": 64},
@@ -37,7 +37,7 @@ def detector(graph: ScriptedGraph, post_processing: PostProcessing) -> RtmdetDet
     )
     parameters: object = settings.backend_parameters
     assert isinstance(parameters, RtmdetParameters)
-    return RtmdetDetector(settings, parameters, graph)
+    return RtmdetDetector(settings, parameters, model)
 
 
 def outputs(rows: list[list[list[float]]]) -> dict[str, torch.Tensor]:
@@ -46,8 +46,8 @@ def outputs(rows: list[list[list[float]]]) -> dict[str, torch.Tensor]:
 
 
 def test_boxes_are_mapped_back_to_each_image() -> None:
-    # Input pixels; a graph pads its rows with zeros.
-    graph: ScriptedGraph = ScriptedGraph(
+    # Input pixels; a model pads its rows with zeros.
+    model: ScriptedModel = ScriptedModel(
         outputs(
             [
                 [[8.0, 4.0, 16.0, 12.0, 0.6], [0.0, 0.0, 70.0, 20.0, 0.9], [0.0, 0.0, 0.0, 0.0, 0.0]],
@@ -56,7 +56,7 @@ def test_boxes_are_mapped_back_to_each_image() -> None:
         )
     )
     # 128x64 becomes 64x32, at 0.5; 33x100 becomes 21.12x64, rounded to 21x64.
-    batch: DetectionBatch = detector(graph, PostProcessing(confidence_threshold=0.0, max_detections=2)).detect_images(
+    batch: DetectionBatch = detector(model, PostProcessing(confidence_threshold=0.0, max_detections=2)).detect_images(
         [Image.new("RGB", (128, 64)), Image.new("RGB", (33, 100))]
     )
     np.testing.assert_allclose(batch[0].xyxy, [[0, 0, 128, 40], [16, 8, 32, 24]], atol=1e-4)
@@ -70,27 +70,27 @@ def test_boxes_are_mapped_back_to_each_image() -> None:
 
 
 def test_images_are_normalized_with_the_training_statistics() -> None:
-    graph: ScriptedGraph = ScriptedGraph(outputs([[[0.0, 0.0, 1.0, 1.0, 0.9]]]))
-    detector(graph, PostProcessing()).detect(Image.new("RGB", (64, 32), (10, 20, 30)))
-    (images,) = graph.received
+    model: ScriptedModel = ScriptedModel(outputs([[[0.0, 0.0, 1.0, 1.0, 0.9]]]))
+    detector(model, PostProcessing()).detect(Image.new("RGB", (64, 32), (10, 20, 30)))
+    (images,) = model.received
     for channel, value, mean, deviation in zip(images[0], (30, 20, 10), MEAN, STANDARD_DEVIATION, strict=True):
         np.testing.assert_allclose(channel[:32].numpy(), (value - mean) / deviation, rtol=1e-4)
         np.testing.assert_allclose(channel[32:].numpy(), (114 - mean) / deviation, rtol=1e-4, atol=1e-5)
 
 
 def test_an_image_without_detections() -> None:
-    graph: ScriptedGraph = ScriptedGraph(outputs([[[0.0] * 5] * 3]))
-    result: DetectionResult = detector(graph, PostProcessing(confidence_threshold=0.0)).detect(
+    model: ScriptedModel = ScriptedModel(outputs([[[0.0] * 5] * 3]))
+    result: DetectionResult = detector(model, PostProcessing(confidence_threshold=0.0)).detect(
         Image.new("RGB", (64, 64))
     )
     assert len(result) == 0
 
 
-def test_other_graphs_are_refused() -> None:
-    with pytest.raises(ValueError, match="the graph must return"):
-        detector(ScriptedGraph({"output": torch.zeros(1, 1, 5)}), PostProcessing())
+def test_other_models_are_refused() -> None:
+    with pytest.raises(ValueError, match="the model must return"):
+        detector(ScriptedModel({"output": torch.zeros(1, 1, 5)}), PostProcessing())
     with pytest.raises(ValueError, match="dets must have shape"):
-        detector(ScriptedGraph({"dets": torch.zeros(1, 1, 6), "labels": torch.zeros(1, 1)}), PostProcessing()).detect(
+        detector(ScriptedModel({"dets": torch.zeros(1, 1, 6), "labels": torch.zeros(1, 1)}), PostProcessing()).detect(
             Image.new("RGB", (64, 64))
         )
 
@@ -99,4 +99,4 @@ def test_the_packaged_weights_know_people_only() -> None:
     for name in ("rtmdet/nano_person", "rtmdet/m_person"):
         assert DETECTOR_PRESETS.load(name).dataset_label_set is DatasetLabelSet.PERSON
     with pytest.raises(KeyError, match="car"):
-        detector(ScriptedGraph(outputs([[[0.0] * 5]])), PostProcessing(class_names=("car",)))
+        detector(ScriptedModel(outputs([[[0.0] * 5]])), PostProcessing(class_names=("car",)))

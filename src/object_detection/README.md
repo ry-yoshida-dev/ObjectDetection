@@ -15,6 +15,7 @@ A detector interface that does not depend on the model: settings choose a backen
 | [weights.py](./weights.py) | `DETECTION_WEIGHTS`, the catalog of downloadable weights of every backend. |
 | [config.py](./config.py) | `DetectionConfig`, a whole configuration file: detector, weights downloader and drawing. |
 | [backends/](./backends/README.md) | The implementations, one folder per backend. |
+| [export/](./export/README.md) | `DetectorExporter`, which exports a checkpoint to ONNX for ONNX Runtime or a Triton server. |
 | [runtimes/](./runtimes/README.md) | What several backends share to run a published model file, by runtime. |
 | [config/](./config/README.md) | The YAML presets, by backend. |
 | [labels/](./labels/README.md) | The classes detectors report: those of public datasets, and custom ones. |

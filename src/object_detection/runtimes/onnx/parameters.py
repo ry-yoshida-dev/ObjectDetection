@@ -21,12 +21,12 @@ class OnnxParameters(DetectorParameters):
     Attributes
     ----------
     input_width : int
-        Width of the images the graph takes, in pixels.
+        Width of the images the model takes, in pixels.
     input_height : int
-        Height of the images the graph takes, in pixels.
+        Height of the images the model takes, in pixels.
     class_names : tuple[str, ...]
-        Classes of the graph in the order it numbers them, for a model trained on its own classes. Empty when
-        ``dataset_label_set`` of the settings names the dataset, whose classes the graph must number in order.
+        Classes of the model in the order it numbers them, for a model trained on its own classes. Empty when
+        ``dataset_label_set`` of the settings names the dataset, whose classes the model must number in order.
     triton_model_name : str | None
         Name of the model on the Triton server; needed with ``runtime`` ``triton`` only.
 
@@ -50,7 +50,7 @@ class OnnxParameters(DetectorParameters):
     @override
     def check(self, settings: DetectorSettings) -> None:
         """
-        Reject settings that run no ONNX graph or do not say which classes it has.
+        Reject settings that run no ONNX model or do not say which classes it has.
 
         Parameters
         ----------
@@ -67,7 +67,7 @@ class OnnxParameters(DetectorParameters):
         from inference_engine import RuntimeKind
 
         if settings.runtime is RuntimeKind.PYTORCH:
-            raise ValueError(f"backend {settings.backend} runs ONNX graphs; set runtime to onnx or triton.")
+            raise ValueError(f"backend {settings.backend} runs ONNX files; set runtime to onnx or triton.")
         if settings.runtime is RuntimeKind.TRITON and self.triton_model_name is None:
             raise ValueError("runtime triton needs triton_model_name in parameters.")
         if (settings.dataset_label_set is None) is not bool(self.class_names):
@@ -78,7 +78,7 @@ class OnnxParameters(DetectorParameters):
 
     def label_set(self, settings: DetectorSettings) -> LabelSet:
         """
-        Classes of the graph, class ``i`` being its output ``i``.
+        Classes of the model, class ``i`` being its output ``i``.
 
         Parameters
         ----------
