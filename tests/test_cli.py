@@ -17,7 +17,7 @@ from object_detection_format import Coco80Class
 from PIL import Image
 
 from object_detection import DatasetClassSet, DetectorLoader, DetectorSettings, ObjectDetector, PostProcessing
-from object_detection.backends.onnx_file.yolox.parameters import YoloxParameters
+from object_detection.backends.yolox.parameters import YoloxParameters
 from object_detection.cli import DetectCommand
 from object_detection.results.tensors import DetectionTensors
 

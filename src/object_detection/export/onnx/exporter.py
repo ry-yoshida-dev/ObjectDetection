@@ -10,8 +10,8 @@ from ...settings.detector import DetectorSettings
 
 class DetectorExporter:
     """
-    Exports a checkpoint to ONNX, for ONNX Runtime or a Triton server. Only the ``detr`` backend has checkpoints to
-    export.
+    Exports a checkpoint to ONNX, for ONNX Runtime or a Triton server. Only checkpoints of
+    the ``detr`` backend can be exported.
 
     The settings then name the export directory as ``weights.name``, with ``runtime`` ``ONNX`` or ``TRITON``.
     """

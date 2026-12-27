@@ -3,9 +3,9 @@
 from model_downloader import ModelCatalog
 
 from .detr.weights import DETR_WEIGHTS
-from .onnx_file.rtmdet.weights import RTMDET_WEIGHTS
-from .onnx_file.yolox.weights import YOLOX_WEIGHTS
+from .rtmdet.weights import RTMDET_WEIGHTS
 from .ultralytics.weights import ULTRALYTICS_WEIGHTS
+from .yolox.weights import YOLOX_WEIGHTS
 
 DETECTION_WEIGHTS: ModelCatalog = ModelCatalog(
     weights=(*DETR_WEIGHTS, *YOLOX_WEIGHTS, *RTMDET_WEIGHTS, *ULTRALYTICS_WEIGHTS)

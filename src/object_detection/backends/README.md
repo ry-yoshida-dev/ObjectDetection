@@ -11,7 +11,10 @@ The implementations `DetectorSettings` chooses from with `backend`: one folder e
 | [backend.py](./backend.py) | `DetectorBackend`, the names of the backends, each with its detector class, imported when chosen. |
 | [detector.py](./detector.py) | `ObjectDetector`, the base of the detector of every backend, which callers use. |
 | [loader.py](./loader.py) | `DetectorLoader`, which loads the detector of `DetectorSettings`. |
+| [model_parameters.py](./model_parameters.py) | `ModelParameters`, the input size, classes and Triton name that `yolox` and `rtmdet` need beside the weights. |
+| [exported_model.py](./exported_model.py) | `ExportedModel`, which opens an ONNX file or a Triton model for them. |
 | [weights.py](./weights.py) | `DETECTION_WEIGHTS`, the catalog of the downloadable weights of every backend. |
 | [detr/](./detr/README.md) | DETR and its successors, run by Hugging Face `transformers`. |
-| [onnx_file/](./onnx_file/README.md) | YOLOX and RTMDet, from ONNX files as they are published. |
+| [rtmdet/](./rtmdet/README.md) | RTMDet, from ONNX files of OpenMMLab's mmdeploy. |
 | [ultralytics/](./ultralytics/README.md) | YOLO26, YOLO11 and others, run by the optional Ultralytics library (AGPL-3.0). |
+| [yolox/](./yolox/README.md) | YOLOX, from PyTorch checkpoints of its training code or ONNX files. |

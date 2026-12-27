@@ -17,8 +17,8 @@ from object_detection import (
     DetectorSettings,
     PostProcessing,
 )
-from object_detection.backends.onnx_file.parameters import OnnxParameters
-from object_detection.backends.onnx_file.rtmdet.detector import RtmdetDetector
+from object_detection.backends.rtmdet.detector import RtmdetDetector
+from object_detection.backends.rtmdet.parameters import RtmdetParameters
 
 # mean and std of the data_preprocessor in configs/rtmdet/rtmdet_l_8xb32-300e_coco.py of mmdetection, for BGR.
 MEAN: tuple[float, float, float] = (103.53, 116.28, 123.675)
@@ -37,7 +37,7 @@ def detector(model: ScriptedModel, post_processing: PostProcessing) -> RtmdetDet
     return RtmdetDetector(
         settings=settings,
         class_set=PersonClass,
-        parameters=OnnxParameters.from_settings(settings),
+        parameters=RtmdetParameters.from_settings(settings),
         model=model,
         license=UNDECLARED_LICENSE,
     )
@@ -103,3 +103,14 @@ def test_the_packaged_weights_know_people_only() -> None:
         assert DETECTOR_PRESETS.load(name).dataset_class_set is DatasetClassSet.PERSON
     with pytest.raises(KeyError, match="car"):
         detector(ScriptedModel(outputs([[[0.0] * 5]])), PostProcessing(class_names=("car",)))
+
+
+def test_checkpoints_are_refused() -> None:
+    settings: DetectorSettings = DetectorSettings(
+        backend=DetectorBackend.RTMDET,
+        parameters={"input_width": 64, "input_height": 64},
+        weights=WeightsSettings(name="model.pth"),
+        dataset_class_set=DatasetClassSet.PERSON,
+    )
+    with pytest.raises(ValueError, match="set runtime to onnx or triton"):
+        RtmdetParameters.from_settings(settings)

@@ -5,9 +5,9 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .detr.detector import DetrDetector
-    from .onnx_file.rtmdet.detector import RtmdetDetector
-    from .onnx_file.yolox.detector import YoloxDetector
+    from .rtmdet.detector import RtmdetDetector
     from .ultralytics.detector import UltralyticsDetector
+    from .yolox.detector import YoloxDetector
 
 
 class DetectorBackend(StrEnum):
@@ -27,7 +27,7 @@ class DetectorBackend(StrEnum):
         YOLO26, YOLO11 and the other detection models of the Ultralytics library, which the extra ``ultralytics``
         installs; library and weights are under AGPL-3.0.
     YOLOX : str
-        YOLOX, as the ONNX files its authors publish.
+        YOLOX, from PyTorch checkpoints, such as those of ByteTrack, or ONNX files.
     """
 
     DETR = "detr"
@@ -53,7 +53,7 @@ class DetectorBackend(StrEnum):
 
                 return DetrDetector
             case DetectorBackend.RTMDET:
-                from .onnx_file.rtmdet.detector import RtmdetDetector
+                from .rtmdet.detector import RtmdetDetector
 
                 return RtmdetDetector
             case DetectorBackend.ULTRALYTICS:
@@ -61,6 +61,6 @@ class DetectorBackend(StrEnum):
 
                 return UltralyticsDetector
             case DetectorBackend.YOLOX:
-                from .onnx_file.yolox.detector import YoloxDetector
+                from .yolox.detector import YoloxDetector
 
                 return YoloxDetector

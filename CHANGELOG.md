@@ -61,13 +61,17 @@ the API.
 | `object_detection.post_processing`, `object_detection.presets` | `object_detection.settings.post_processing`, `object_detection.settings.presets` |
 | `object_detection.config` | `object_detection.settings.config_file` |
 | `object_detection.detector`, `object_detection.weights` | `object_detection.backends.detector`, `object_detection.backends.weights` |
-| `object_detection.backends.yolox`, `object_detection.backends.rtmdet` | `object_detection.backends.onnx_file.yolox`, `object_detection.backends.onnx_file.rtmdet` |
-| `object_detection.runtimes.onnx` | `object_detection.backends.onnx_file` |
+| `object_detection.runtimes.onnx.letterbox` | `object_detection.preprocessing` |
+| `object_detection.runtimes.onnx.parameters.OnnxParameters` | `object_detection.backends.model_parameters.ModelParameters` |
 | `object_detection.result` | `object_detection.results` |
 | `object_detection.backends.detr.weights.tables` | `object_detection.backends.detr.weights` |
 
 ### Added
 
+- `yolox` runs PyTorch checkpoints (`.pth`) with `runtime: pytorch` and the parameter `architecture`, among them those of
+  ByteTrack.
+- The parameter `input_normalization` of `yolox`: `raw_bgr`, as before, or `imagenet_rgb` for weights trained on
+  normalized images, such as ByteTrack's, which gave worse detections without an error.
 - `ObjectDetector.device`, where the detector prepares images: `detect_tensors` takes tensors there without copying them
   first.
 
@@ -83,10 +87,10 @@ the API.
 | `DetectionConfig.build_visualizer()` | `config.visualizer.build()` |
 | `box_format` of `DetectionResult`, `DetectionBatch`, `DetectionTensors` and `PackedDetectionTensors` | `boxes.box_format` |
 | `DetectorSettings.is_catalog_weights` | `settings.weights.name in DETECTION_WEIGHTS` |
-| `DetectorSettings.backend_parameters` | `DataclassInitializer.build(DetrParameters, settings.parameters)`, or `from_settings(settings)` of `OnnxParameters`, `YoloxParameters` or `UltralyticsParameters` |
+| `DetectorSettings.backend_parameters` | `DataclassInitializer.build(DetrParameters, settings.parameters)`, or `from_settings(settings)` of `RtmdetParameters`, `YoloxParameters` or `UltralyticsParameters` |
 | `DetectorParameters`, `DetectorBackend.parameters_type` | `DetectorBackend.detector_class` |
-| `RtmdetParameters` | `OnnxParameters`, which it added nothing to |
-| `DetrParameters`, `OnnxParameters`, `YoloxParameters`, `UltralyticsParameters` from the package of their backend | from its `parameters` module |
+| `runtimes.onnx.detector.OnnxDetector` | `YoloxDetector` and `RtmdetDetector` inherit `ObjectDetector` and share `ExportedModel`, `Letterbox`, `PixelNormalization` and `DetectionSelection` |
+| `DetrParameters`, `RtmdetParameters`, `YoloxParameters`, `UltralyticsParameters` from the package of their backend | from its `parameters` module |
 
 - **Breaking:** `ObjectDetector.__init__` takes `class_set` and `device` after the settings, in place of an overridden
   property `class_set`.

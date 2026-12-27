@@ -10,8 +10,8 @@ from object_detection_format import Coco80Class
 from PIL import Image
 
 from object_detection import CustomClasses, DatasetClassSet, DetectorBackend, DetectorLoader, DetectorSettings
-from object_detection.backends.onnx_file.letterbox import Letterbox
-from object_detection.backends.onnx_file.parameters import OnnxParameters
+from object_detection.backends.model_parameters import ModelParameters
+from object_detection.preprocessing import Letterbox, PixelNormalization
 
 SIZE: dict[str, object | None] = {"input_width": 64, "input_height": 64}
 
@@ -34,8 +34,6 @@ def settings(
 
 @pytest.mark.parametrize("backend", [DetectorBackend.YOLOX, DetectorBackend.RTMDET])
 def test_settings_must_suit_a_model(backend: DetectorBackend) -> None:
-    with pytest.raises(ValueError, match="set runtime to onnx or triton"):
-        DetectorLoader.load(settings(backend, {}, runtime=RuntimeKind.PYTORCH))
     with pytest.raises(ValueError, match="triton_model_name"):
         DetectorLoader.load(settings(backend, {}, runtime=RuntimeKind.TRITON))
     with pytest.raises(ValueError, match="either dataset_class_set or class_names"):
@@ -46,7 +44,7 @@ def test_settings_must_suit_a_model(backend: DetectorBackend) -> None:
         DetectorLoader.load(settings(backend, {"input_width": 0}))
     with pytest.raises(ValueError, match="unique"):
         DetectorLoader.load(settings(backend, {"class_names": ["helmet", "Helmet"]}, dataset_class_set=None))
-    OnnxParameters.from_settings(settings(backend, {"triton_model_name": "detector"}, runtime=RuntimeKind.TRITON))
+    ModelParameters.from_settings(settings(backend, {"triton_model_name": "detector"}, runtime=RuntimeKind.TRITON))
 
 
 def test_classes_come_from_the_dataset_or_the_parameters() -> None:
@@ -54,8 +52,8 @@ def test_classes_come_from_the_dataset_or_the_parameters() -> None:
     own: DetectorSettings = settings(
         DetectorBackend.RTMDET, {"class_names": ["helmet", "vest"]}, dataset_class_set=None
     )
-    assert OnnxParameters.from_settings(of_dataset).class_set(of_dataset) == Coco80Class
-    classes: object = OnnxParameters.from_settings(own).class_set(own)
+    assert ModelParameters.from_settings(of_dataset).class_set(of_dataset) == Coco80Class
+    classes: object = ModelParameters.from_settings(own).class_set(own)
     assert isinstance(classes, CustomClasses)
     assert classes.labels() == ("helmet", "vest")
     assert classes.category_ids().tolist() == [0, 1]
@@ -83,3 +81,14 @@ def test_images_are_resized_as_bilinear_interpolation_between_pixel_centers() ->
             np.testing.assert_allclose(stacked[0, :, row, column].numpy(), expected, atol=0.501)
     assert (stacked[:, :, 4:] == Letterbox.BORDER_VALUE).all()
     assert (stacked[:, :, :, 11:] == Letterbox.BORDER_VALUE).all()
+
+
+def test_pixels_are_reordered_and_normalized() -> None:
+    images: torch.Tensor = torch.tensor([10.0, 20.0, 30.0]).reshape(1, 3, 1, 1)
+    normalized: torch.Tensor = PixelNormalization(
+        is_bgr=True, mean=(1.0, 2.0, 3.0), standard_deviation=(2.0, 4.0, 7.0)
+    ).apply(images)
+    np.testing.assert_allclose(normalized.flatten().numpy(), [14.5, 4.5, 1.0])
+    assert torch.equal(PixelNormalization(is_bgr=False).apply(images), images)
+    with pytest.raises(ValueError, match="positive"):
+        PixelNormalization(is_bgr=False, standard_deviation=(1.0, 0.0, 1.0))

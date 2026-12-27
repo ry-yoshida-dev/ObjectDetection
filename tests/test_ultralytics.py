@@ -233,8 +233,8 @@ def test_the_package_works_without_the_library() -> None:
         + "sys.modules['ultralytics'] = None\n"
         + "import object_detection\n"
         + "import object_detection.backends.detr.detector\n"
-        + "import object_detection.backends.onnx_file.rtmdet.detector\n"
-        + "import object_detection.backends.onnx_file.yolox.detector\n"
+        + "import object_detection.backends.rtmdet.detector\n"
+        + "import object_detection.backends.yolox.detector\n"
         + "for name in object_detection.DETECTOR_PRESETS.names(): object_detection.DETECTOR_PRESETS.load(name)\n"
     )
     subprocess.run([sys.executable, "-c", script], check=True)

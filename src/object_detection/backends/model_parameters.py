@@ -5,18 +5,18 @@ from dataclass_initializer import DataclassInitializer
 from image_size import ImageSize
 from inference_engine import RuntimeKind
 
-from ...classes import ClassSet, CustomClass, CustomClasses
-from ...settings.detector import DetectorSettings
+from ..classes import ClassSet, CustomClass, CustomClasses
+from ..settings.detector import DetectorSettings
 
 
 @dataclass(frozen=True, kw_only=True)
-class OnnxParameters:
+class ModelParameters:
     """
-    What a published ONNX file does not say about itself, for the backends that run one as it is: the ``parameters``
-    section of ``DetectorSettings`` with ``backend: rtmdet``, and part of that with ``backend: yolox``.
+    What weights do not say about themselves, for the backends that run a network on letterboxed images: the part of the
+    ``parameters`` section of ``DetectorSettings`` they share.
 
-    ``weights.name`` of the settings is the name of catalog weights or the path of an ``.onnx`` file. With ``runtime``
-    ``triton``, the server holds the file and ``weights`` only names what the intended use is checked for.
+    With ``runtime`` ``triton``, the server holds the model and ``weights`` only names what the intended use is checked
+    for.
 
     Attributes
     ----------
@@ -50,7 +50,7 @@ class OnnxParameters:
     @classmethod
     def from_settings(cls, settings: DetectorSettings) -> Self:
         """
-        Build the parameters of settings, which must run an ONNX model and say which classes it has.
+        Build the parameters of settings, which must say which classes the model has.
 
         Parameters
         ----------
@@ -67,18 +67,16 @@ class OnnxParameters:
         TypeError
             If a parameter has a value of another type.
         ValueError
-            If a parameter is unknown, missing or invalid, ``runtime`` is ``pytorch``, ``triton`` is chosen without
-            ``triton_model_name``, or not exactly one of ``dataset_class_set`` and ``class_names`` is given.
+            If a parameter is unknown, missing or invalid, ``runtime`` is ``triton`` without ``triton_model_name``, or
+            not exactly one of ``dataset_class_set`` and ``class_names`` is given.
         """
         parameters: Self = DataclassInitializer.build(cls, settings.parameters)
-        if settings.execution.runtime is RuntimeKind.PYTORCH:
-            raise ValueError(f"backend {settings.backend} runs ONNX files; set runtime to onnx or triton.")
         if settings.execution.runtime is RuntimeKind.TRITON and parameters.triton_model_name is None:
             raise ValueError("runtime triton needs triton_model_name in parameters.")
         if (settings.dataset_class_set is None) is not bool(parameters.class_names):
             raise ValueError(
                 f"backend {settings.backend} needs either dataset_class_set or class_names in parameters, "
-                + "since an ONNX file does not name its classes."
+                + "since the weights do not name their classes."
             )
         return parameters
 

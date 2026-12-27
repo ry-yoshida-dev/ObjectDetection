@@ -21,9 +21,9 @@ from object_detection import (
 )
 from object_detection.backends.detr import DetrFamily
 from object_detection.backends.detr.parameters import DetrParameters
-from object_detection.backends.onnx_file.parameters import OnnxParameters
-from object_detection.backends.onnx_file.yolox.parameters import YoloxParameters
+from object_detection.backends.rtmdet.parameters import RtmdetParameters
 from object_detection.backends.ultralytics.parameters import UltralyticsParameters
+from object_detection.backends.yolox.parameters import YoloxParameters
 
 PRESET_DIRECTORY: Path = Path(object_detection.__file__).parent / "config"
 PRESET_PATHS: list[Path] = sorted(PRESET_DIRECTORY.rglob("*.yaml"))
@@ -52,7 +52,7 @@ def test_every_preset_builds_valid_settings(path: Path) -> None:
             assert parameters == DetrParameters(family=DetrFamily(path.parent.name))
             assert settings.execution.runtime is RuntimeKind.PYTORCH
         case DetectorBackend.RTMDET:
-            parameters = OnnxParameters.from_settings(settings)
+            parameters = RtmdetParameters.from_settings(settings)
         case DetectorBackend.ULTRALYTICS:
             parameters = UltralyticsParameters.from_settings(settings)
         case DetectorBackend.YOLOX:

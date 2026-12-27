@@ -7,8 +7,8 @@
 | `backend` | Models | Runs | Classes of the packaged weights | License of the weights |
 | --------- | ------ | ---- | ------------------------------- | ---------------------- |
 | [`detr`](src/object_detection/backends/detr/README.md) | DETR and its successors, listed below | PyTorch; some also ONNX Runtime and Triton | `Coco80Class`, `Objects365Class` | Apache-2.0 |
-| [`yolox`](src/object_detection/backends/onnx_file/yolox/README.md) | YOLOX | ONNX Runtime, Triton | `Coco80Class` | Apache-2.0 |
-| [`rtmdet`](src/object_detection/backends/onnx_file/rtmdet/README.md) | RTMDet | ONNX Runtime, Triton | `PersonClass` | Apache-2.0 |
+| [`yolox`](src/object_detection/backends/yolox/README.md) | YOLOX, also ByteTrack's | PyTorch, ONNX Runtime, Triton | `Coco80Class` | Apache-2.0 |
+| [`rtmdet`](src/object_detection/backends/rtmdet/README.md) | RTMDet | ONNX Runtime, Triton | `PersonClass` | Apache-2.0 |
 | [`ultralytics`](src/object_detection/backends/ultralytics/README.md) | YOLO26, YOLO11 and others of the Ultralytics library | ONNX Runtime, PyTorch | `Coco80Class` | AGPL-3.0 |
 
 The Ultralytics library is under AGPL-3.0 as well, and is used only when the extra `ultralytics` is installed and this backend is chosen. Presets are named by backend and file, such as `yolox/s_coco`, `rtmdet/nano_person` and `ultralytics/yolo26n_coco`.
@@ -49,7 +49,7 @@ From a checkout, with the same index:
 ```bash
 pip install .
 pip install ".[timm]"  # needed by the real DETR, Deformable DETR, Conditional DETR and DAB-DETR checkpoints
-pip install ".[onnx]"  # ONNX Runtime, which yolox and rtmdet need, and ONNX export
+pip install ".[onnx]"  # ONNX Runtime, which the yolox and rtmdet presets need, and ONNX export
 pip install ".[onnx,triton]"  # also the Triton Inference Server client
 pip install ".[ultralytics]"  # the Ultralytics library, under AGPL-3.0
 ```

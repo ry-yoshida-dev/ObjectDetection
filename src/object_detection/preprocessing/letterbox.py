@@ -4,6 +4,7 @@ from typing import ClassVar
 
 import numpy as np
 import torch
+from geometry import Box2DFormat, Boxes2D
 from image_size import ImageSize
 from inference_engine import HostUpload
 from PIL import Image
@@ -104,3 +105,27 @@ class Letterbox:
             )
             inputs[row, :, : letterbox.height, : letterbox.width] = torch.floor(resized[0] + 0.5)
         return inputs
+
+    @staticmethod
+    def restore(boxes: Boxes2D[torch.Tensor], letterboxes: Sequence["Letterbox"]) -> Boxes2D[torch.Tensor]:
+        """
+        Map boxes from the input back to the images, the inverse of ``stack``.
+
+        Parameters
+        ----------
+        boxes : Boxes2D[torch.Tensor]
+            Boxes in input pixels, shape (B, N, 4).
+        letterboxes : Sequence[Letterbox]
+            Where each image lies in its input.
+
+        Returns
+        -------
+        Boxes2D[torch.Tensor]
+            XYXY boxes in the pixels of each image, float32, shape (B, N, 4); parts over the border are not cut off.
+        """
+        scales: torch.Tensor = HostUpload.tensor(
+            [[box.scale_x, box.scale_y, box.scale_x, box.scale_y] for box in letterboxes],
+            torch.float32,
+            boxes.value.device,
+        )
+        return Boxes2D(boxes.to_format(Box2DFormat.XYXY).float() / scales.unsqueeze(1), Box2DFormat.XYXY)

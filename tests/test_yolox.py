@@ -25,9 +25,9 @@ from object_detection import (
     DetectorSettings,
     PostProcessing,
 )
-from object_detection.backends.onnx_file.yolox.detector import YoloxDetector
-from object_detection.backends.onnx_file.yolox.grid import YoloxGrid
-from object_detection.backends.onnx_file.yolox.parameters import YoloxParameters
+from object_detection.backends.yolox.detector import YoloxDetector
+from object_detection.backends.yolox.grid import YoloxGrid
+from object_detection.backends.yolox.parameters import YoloxParameters
 
 INPUT: ImageSize = ImageSize(width=96, height=64)
 CLASS_NAMES: tuple[str, ...] = ("helmet", "vest", "glove")
