@@ -7,8 +7,30 @@ the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `select` of detections raises `IndexError` for negative rows, as its documentation says for rows that do
+  not exist, instead of counting them from the end; packed tensors check this on the CPU only.
+- **Breaking:** the `ultralytics` backend refuses to load an ONNX file of a fixed input size with other `input_width` and
+  `input_height`, which the library ignored.
+- **Breaking:** `dab_detr` is refused in `float16` and `bfloat16` when it is loaded, instead of failing on the first image:
+  `transformers` cannot run it.
+- Boxes wholly outside the image no longer count towards `max_detections` or suppress visible ones in `yolox` and
+  `rtmdet`, so an image can have more detections than before.
+
 ### Fixed
 
+- Non-maximum suppression no longer removes detections because of another image of the batch or another class when a box
+  reaches over the left or upper edge of its image. This affected `yolox`, `rtmdet` and `rows_after_suppression`.
+- The `ultralytics` backend gives boxes in the pixels of the image as given. For PIL images opened from a file with an EXIF
+  orientation, they were those of the turned image.
+- The `ultralytics` backend marks boxes without an extent after clipping invalid, as the other backends do.
+- A `detr` detector used from several threads no longer scales boxes to the image size of another thread.
+- Queries whose scores are not a number no longer take the places of the other detections of a `detr` model.
+- An image too elongated for a `detr` model that keeps the aspect ratio, such as more than about 83 to 1 for `yolos`, is
+  named by its size in the `ValueError`, which only told of missing keys of the processor.
+- `object-detect` tells why loading failed for missing files, which gave only a number, and for a missing device or library,
+  which ended in a traceback.
 - The hint shown without Ultralytics installs with `uv` from the index of these packages, since `pip` can take packages of
   the same names from PyPI.
 

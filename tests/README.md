@@ -28,6 +28,7 @@ Unit tests on tiny random checkpoints built locally, so no weights are downloade
 | [test_detr_export.py](./test_detr_export.py) | ONNX and in-process Triton round trips. |
 | [test_fixed_input_parameters.py](./test_fixed_input_parameters.py) | The settings and classes `yolox` and `rtmdet` share. |
 | [test_box_restorer.py](./test_box_restorer.py) | Boxes mapped from resized images back to the images. |
+| [test_selector.py](./test_selector.py) | Suppression across images and classes, and boxes outside the image. |
 | [test_yolox.py](./test_yolox.py) | Decoding and suppression against a scalar reference, resizing, ONNX Runtime and in-process Triton. |
 | [test_yolox_checkpoint.py](./test_yolox_checkpoint.py) | Checkpoints of every YOLOX architecture in PyTorch, and against their ONNX export. |
 | [test_rtmdet.py](./test_rtmdet.py) | Mapping of boxes back to the images, normalization and the person classes. |

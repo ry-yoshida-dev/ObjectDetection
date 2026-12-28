@@ -9,7 +9,7 @@ import torch
 from array_type import UInt8Array
 from conftest import CheckpointFactory, coco_labels_of, load_id2label
 from image_container import ChannelOrder, ImageContainer, ImageInput
-from inference_engine import Device, RuntimeSettings
+from inference_engine import Device, Precision, RuntimeSettings
 from model_downloader import WeightsSettings
 from object_detection_format import Coco80Class, Objects365Class
 from PIL import Image
@@ -61,6 +61,32 @@ def assert_same_detections(results: Sequence[DetectionResult], expected: Sequenc
         np.testing.assert_allclose(result.confidences, expected_result.confidences, atol=1e-5)
         np.testing.assert_allclose(result.xyxy, expected_result.xyxy, atol=1e-3)
         assert result.class_indices.tolist() == expected_result.class_indices.tolist()
+
+
+@pytest.mark.parametrize("size", [(300, 1), (1, 300)])
+def test_an_image_too_elongated_to_resize_is_named(
+    checkpoint_factory: CheckpointFactory, size: tuple[int, int]
+) -> None:
+    family: DetrFamily = DetrFamily.YOLOS
+    detector: ObjectDetector = DetectorLoader.load(
+        coco_settings(checkpoint_factory(family, coco_labels_of(family)), family)
+    )
+    message: str = f"width {size[0]} and height {size[1]}"
+    with pytest.raises(ValueError, match=message):
+        detector.detect_images([*images(), Image.new("RGB", size)])
+    with pytest.raises(ValueError, match=message):
+        detector.detect_tensors([torch.zeros(3, size[1], size[0], dtype=torch.uint8)])
+
+
+def test_dab_detr_is_refused_in_half_precision(checkpoint_factory: CheckpointFactory) -> None:
+    """``transformers`` cannot run it: the first image would fail with a mismatch of dtypes."""
+    family: DetrFamily = DetrFamily.DAB_DETR
+    checked: DetectorSettings = coco_settings(checkpoint_factory(family, coco_labels_of(family)), family)
+    for precision in (Precision.FLOAT16, Precision.BFLOAT16):
+        with pytest.raises(ValueError, match="only runs in float32"):
+            DetectorLoader.load(
+                dataclasses.replace(checked, execution=dataclasses.replace(checked.execution, precision=precision))
+            )
 
 
 @pytest.mark.parametrize("family", list(DetrFamily))

@@ -18,6 +18,8 @@ Runs DETR and its successors (D-FINE, RF-DETR, RT-DETR, RT-DETRv2, LW-DETR, Defo
 | [export/](./export/README.md) | Export of checkpoints to ONNX and Triton. |
 | [weights/](./weights/README.md) | The published checkpoints the presets name. |
 
+DAB-DETR only runs in `float32`; `transformers` cannot run it in half precision.
+
 ## Examples
 
 ```python

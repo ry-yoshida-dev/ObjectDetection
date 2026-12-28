@@ -67,6 +67,12 @@ class DetrPixelBatch:
         -------
         list[DetrPixelBatch]
             One batch per processed size, in order of first appearance.
+
+        Raises
+        ------
+        ValueError
+            If the processor cannot resize an image, naming its size: one so elongated that its shorter side would have
+            no pixels left.
         """
         by_input_size: defaultdict[tuple[int, ...], list[int]] = defaultdict(list)
         items: list[Image.Image | torch.Tensor] = list(images)
@@ -99,7 +105,15 @@ class DetrPixelBatch:
         if pil_images and tensors:
             raise TypeError("images must be all PIL images or all tensors.")
         batch: list[Image.Image] | list[torch.Tensor] = pil_images if pil_images else tensors
-        pixel_values: torch.Tensor = processor(images=batch, return_tensors="pt", device=device)[
-            DetrModule.PIXEL_VALUES
-        ]
+        try:
+            pixel_values: torch.Tensor = processor(images=batch, return_tensors="pt", device=device)[
+                DetrModule.PIXEL_VALUES
+            ]
+        except ValueError as error:
+            first: Image.Image | torch.Tensor = images[0]
+            height, width = (first.height, first.width) if isinstance(first, Image.Image) else first.shape[-2:]
+            raise ValueError(
+                f"the image processor cannot prepare an image of width {width} and height {height}, which may be too "
+                + f"elongated for it: {error}"
+            ) from error
         return pixel_values

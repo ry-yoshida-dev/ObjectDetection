@@ -1,3 +1,6 @@
+import math
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import cast
 
@@ -122,6 +125,45 @@ def test_threshold_and_maximum_number_of_detections() -> None:
         assert np.all(np.diff(result.confidences) <= 0)
     for result in decoder.decode(logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0), None).to_batch():
         assert len(result) == 100
+
+
+def test_queries_without_a_score_hide_no_detection() -> None:
+    logits, boxes = random_outputs(80)
+    logits[0, 0, 7] = 20.0
+    expected: DetectionBatch = (
+        DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
+        .decode(logits[:1, :1], boxes[:1, :1], IMAGE_SIZES[:1], PostProcessing(max_detections=1), None)
+        .to_batch()
+    )
+    logits[0, 1:] = math.nan
+    decoded: DetectionBatch = (
+        DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
+        .decode(logits[:1], boxes[:1], IMAGE_SIZES[:1], PostProcessing(max_detections=1), None)
+        .to_batch()
+    )
+    assert expected.class_indices.tolist() == decoded.class_indices.tolist() == [7]
+    np.testing.assert_array_equal(decoded.xyxy, expected.xyxy)
+
+
+def test_threads_do_not_get_the_image_sizes_of_each_other() -> None:
+    decoder: DetrQueryDecoder = DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
+
+    def widths(width: int) -> set[float]:
+        size: ImageSize = ImageSize(width=width, height=width)
+        logits: torch.Tensor = torch.zeros(1, 1, 80)
+        whole: torch.Tensor = torch.tensor([[[0.5, 0.5, 1.0, 1.0]]])
+        return {
+            float(decoder.decode(logits, whole, [size], PostProcessing(max_detections=1), None).boxes.value[0, 0, 2])
+            for _ in range(1000)
+        }
+
+    interval: float = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        with ThreadPoolExecutor(4) as threads:
+            assert list(threads.map(widths, (100, 200, 300, 400))) == [{100.0}, {200.0}, {300.0}, {400.0}]
+    finally:
+        sys.setswitchinterval(interval)
 
 
 def test_shapes_are_checked() -> None:

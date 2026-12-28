@@ -100,8 +100,9 @@ class DetrQueryDecoder:
         device: torch.device = logits.device
         columns, candidate_classes = self._column_tensors(class_indices, device)
         scores: torch.Tensor = logits.float().softmax(-1) if self._is_softmax_scored else logits.float().sigmoid()
+        # topk ranks NaN first, so a query that overflowed would take the places of real detections.
         top_confidences, query_indices, positions = self._rank(
-            scores.index_select(2, columns), post_processing.max_detections
+            scores.index_select(2, columns).nan_to_num(nan=-1.0), post_processing.max_detections
         )
         selected: torch.Tensor = pred_boxes.float().gather(1, query_indices.unsqueeze(-1).expand(-1, -1, 4))
         scale: torch.Tensor = self._scale_of(tuple(image_sizes), device)
@@ -142,8 +143,12 @@ class DetrQueryDecoder:
         return self._columns[(key, device)]
 
     def _scale_of(self, image_sizes: tuple[ImageSize, ...], device: torch.device) -> torch.Tensor:
-        # Video frames share one size, so the last scale is reused instead of copied to the device again.
-        if self._scale is None or self._scale[0] != image_sizes or self._scale[1] != device:
-            values: list[list[int]] = [[size.width, size.height, size.width, size.height] for size in image_sizes]
-            self._scale = (image_sizes, device, HostUploader.tensor(values, torch.float32, device).unsqueeze(1))
-        return self._scale[2]
+        # Video frames share one size, so the last scale is reused instead of copied to the device again. The attribute
+        # is read once, since another thread may replace it with the scale of its own images at any time.
+        last: tuple[tuple[ImageSize, ...], torch.device, torch.Tensor] | None = self._scale
+        if last is not None and last[0] == image_sizes and last[1] == device:
+            return last[2]
+        values: list[list[int]] = [[size.width, size.height, size.width, size.height] for size in image_sizes]
+        scale: torch.Tensor = HostUploader.tensor(values, torch.float32, device).unsqueeze(1)
+        self._scale = (image_sizes, device, scale)
+        return scale

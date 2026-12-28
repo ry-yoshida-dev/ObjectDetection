@@ -7,7 +7,7 @@ import torch
 from array_type import Int64Array
 from dataclass_initializer import DataclassInitializer
 from image_tools import ImageSize
-from inference_engine import ModelRuntime, RuntimeKind, TorchDevicePlacement, TorchModelRuntime
+from inference_engine import ModelRuntime, Precision, RuntimeKind, TorchDevicePlacement, TorchModelRuntime
 from license_kit import LicenseExpression
 from model_downloader import ModelDownloader, TransformersLocation
 from model_loader.transformers import TransformersLoader
@@ -20,6 +20,7 @@ from ...settings.post_processing import PostProcessing
 from ..detector import ObjectDetector
 from ..weights import DETECTION_WEIGHTS
 from .export import ExportedDetrModels
+from .family import DetrFamily
 from .label_columns import DetrLabelColumns
 from .module import DetrModule
 from .parameters import DetrParameters
@@ -105,9 +106,9 @@ class DetrDetector(ObjectDetector):
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         ValueError
-            If the parameters are invalid, the checkpoint or export is of another family, the export was made for
-            another runtime, the labels do not match ``dataset_class_set``, or a license or a revision is given
-            for a catalog checkpoint or its export.
+            If the parameters are invalid, the family cannot run in ``precision``, the checkpoint or export is of
+            another family, the export was made for another runtime, the labels do not match ``dataset_class_set``, or a
+            license or a revision is given for a catalog checkpoint or its export.
         OSError
             If the checkpoint cannot be found or has no weights in a form that may be read.
         """
@@ -116,6 +117,9 @@ class DetrDetector(ObjectDetector):
         license: LicenseExpression
         loader: TransformersLoader
         if settings.execution.runtime is RuntimeKind.PYTORCH:
+            if parameters.family is DetrFamily.DAB_DETR and settings.execution.precision is not Precision.FLOAT32:
+                # DabDetrModel of transformers creates its queries in float32 whatever the dtype of its weights.
+                raise ValueError(f"{parameters.family} only runs in float32. got {settings.execution.precision}")
             location: TransformersLocation = model_downloader.locate(DETECTION_WEIGHTS, settings.weights)
             license = location.license
             loader = TransformersLoader(location.keywords, is_pickle_allowed=location.is_pickle_allowed)
