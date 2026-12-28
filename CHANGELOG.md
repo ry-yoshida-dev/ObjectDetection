@@ -9,6 +9,8 @@ the API.
 
 ### Changed
 
+- Needs DictConfigHandler 0.3.1, ImageContainer 0.5.1, ImageTools 0.3.0, InferenceEngine 0.8.0, ModelDownloader 0.6.0 and ModelLoader 0.2.0.
+- The presets list `fixed_batch_size` of the Core ML settings.
 - **Breaking:** `select` of detections raises `IndexError` for negative rows, as its documentation says for rows that do
   not exist, instead of counting them from the end; packed tensors check this on the CPU only.
 - **Breaking:** the `ultralytics` backend refuses to load an ONNX file of a fixed input size with other `input_width` and

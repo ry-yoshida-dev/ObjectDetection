@@ -29,17 +29,17 @@ dependencies = [
     "color>=0.4.0",
     "data-scaler>=0.2.0",
     "dataclass-initializer>=0.2.0",
-    "dictconfig-handler>=0.3.0",
+    "dictconfig-handler>=0.3.1",
     "file-downloader>=0.3.0",
     "geometry>=0.3.1",
     "hugging-face-account>=0.4.0",
-    "image-container>=0.5.0",
+    "image-container>=0.5.1",
     "image-drawing>=0.5.0",
-    "image-tools>=0.1.1",
-    "inference-engine>=0.6.0",
+    "image-tools>=0.3.0",
+    "inference-engine>=0.8.0",
     "license-kit>=0.5.0",
-    "model-downloader>=0.5.0",
-    "model-loader[transformers]>=0.1.0",
+    "model-downloader>=0.6.0",
+    "model-loader[transformers]>=0.2.0",
     "object-detection-format>=0.3.0",
 ]
 
@@ -51,8 +51,8 @@ Homepage = "https://github.com/ry-yoshida-dev/ObjectDetection"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/ObjectDetection/issues"
 
 [project.optional-dependencies]
-onnx = ["inference-engine[onnx]>=0.6.0"]
-triton = ["inference-engine[triton]>=0.6.0"]
+onnx = ["inference-engine[onnx]>=0.8.0"]
+triton = ["inference-engine[triton]>=0.8.0"]
 # The real DETR, Deformable DETR, Conditional DETR and DAB-DETR checkpoints build their ResNet backbone through timm.
 timm = ["timm>=1.0"]
 # AGPL-3.0. The library runs ONNX files with onnx and onnxruntime, which it does not depend on.
