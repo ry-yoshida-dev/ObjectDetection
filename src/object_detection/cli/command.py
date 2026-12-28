@@ -1,6 +1,8 @@
 import argparse
 import json
+import os
 import sys
+import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
@@ -95,13 +97,12 @@ class DetectCommand:
             return
         if not namespace.images or namespace.output_directory is None:
             parser.error("images and --output-directory are required.")
-        if namespace.output_directory.exists() and not namespace.output_directory.is_dir():
-            parser.error(f"--output-directory must be a directory. got the file {namespace.output_directory}")
         try:
             image_paths: list[str] = ImageIterator.find_paths(
                 namespace.images, is_recursive=namespace.recursive, extensions=cls.IMAGE_EXTENSIONS
             )
             ImageIterator.check_distinct_stems(image_paths)
+            cls._check_output_directory(namespace.output_directory, image_paths)
             settings: DetectorSettings = cls._settings(parser, namespace)
             nms_iou_threshold: float | None = namespace.nms_iou_threshold
             if nms_iou_threshold is not None and not 0.0 <= nms_iou_threshold <= 1.0:
@@ -120,6 +121,10 @@ class DetectCommand:
             # str() of a KeyError is the repr of its message, and the first argument of an OSError only its number.
             message: str = str(error.args[0]) if isinstance(error, KeyError) and error.args else str(error)
             parser.error(message or repr(error))
+        except Exception as error:
+            # What libraries raise for a damaged file, such as YAMLError, InvalidProtobuf, SafetensorError and
+            # UnpicklingError, has no other base in common.
+            parser.error(f"cannot read the settings or weights: {type(error).__name__}: {error}")
         output_directory: Path = namespace.output_directory
         output_directory.mkdir(parents=True, exist_ok=True)
         images: ImageIterator = ImageIterator(
@@ -154,6 +159,33 @@ class DetectCommand:
         skipped_count: int = len(images.skipped) + unusable_count
         if skipped_count:
             warnings.write(f"skipped {skipped_count} of {len(image_paths)} image files.\n")
+
+    @staticmethod
+    def _check_output_directory(output_directory: Path, image_paths: Sequence[str]) -> None:
+        absolute: Path = output_directory.absolute()
+        existing: Path = next(path for path in (absolute, *absolute.parents) if path.exists())
+        if not existing.is_dir():
+            raise ValueError(
+                f"--output-directory must be a directory. got {output_directory}, but {existing} is a file"
+            )
+        if not os.access(existing, os.W_OK | os.X_OK):
+            raise ValueError(f"--output-directory must be writable. got {output_directory}, but {existing} is not")
+        # A file system that ignores case finds a directory under its name in the other case, too.
+        cased: Path | None = next(
+            (path for path in (existing, *existing.parents) if path.name.swapcase() != path.name), None
+        )
+        if cased is None:
+            return
+        swapped: Path = cased.with_name(cased.name.swapcase())
+        if not swapped.exists() or not swapped.samefile(cased):
+            return
+        # Such a file system also ignores in which of its Unicode forms an accented letter is written.
+        stems: Counter[str] = Counter(unicodedata.normalize("NFC", Path(path).stem).casefold() for path in image_paths)
+        repeated: list[str] = sorted(stem for stem, count in stems.items() if count > 1)
+        if repeated:
+            raise ValueError(
+                f"images would overwrite each other's output, sharing the names {repeated} but for the case of letters."
+            )
 
     @staticmethod
     def _detect(

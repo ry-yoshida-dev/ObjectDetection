@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import pickle
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import ClassVar
@@ -102,10 +104,12 @@ def test_list_presets() -> None:
 
 def test_writes_detections_of_every_file(tmp_path: Path) -> None:
     write_images(tmp_path / "in", ["a.png", "b.jpg"])
-    output, warnings = run(tmp_path / "in", "--preset", "detr/rt_detr/r18vd", "--output-directory", tmp_path / "out")
+    output, warnings = run(
+        tmp_path / "in", "--preset", "detr/rt_detr/r18vd", "--output-directory", tmp_path / "new" / "out"
+    )
     assert warnings == ""
     assert output.splitlines()[0].endswith("a.png: 1 detections (1 person)")
-    document: object = json.loads((tmp_path / "out" / "a.json").read_text(encoding="utf-8"))
+    document: object = json.loads((tmp_path / "new" / "out" / "a.json").read_text(encoding="utf-8"))
     assert document == {
         "image": str(tmp_path / "in" / "a.png"),
         "width": 8,
@@ -180,6 +184,39 @@ def test_an_output_file_is_refused_before_loading(tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
         run(tmp_path / "a.png", "--preset", "detr/yolos/tiny", "--output-directory", tmp_path / "a.png")
     assert StubDetector.received_settings == []
+
+
+def test_an_output_directory_that_cannot_be_made_is_refused_before_loading(tmp_path: Path) -> None:
+    write_images(tmp_path, ["a.png"])
+    read_only: Path = tmp_path / "read_only"
+    read_only.mkdir(mode=0o500)
+    directories: list[Path] = [tmp_path / "a.png" / "out"]
+    # The superuser may write everywhere.
+    if not os.access(read_only, os.W_OK):
+        directories += [read_only, read_only / "out"]
+    for directory in directories:
+        with pytest.raises(SystemExit):
+            run(tmp_path / "a.png", "--preset", "detr/yolos/tiny", "--output-directory", directory)
+    assert StubDetector.received_settings == []
+
+
+@pytest.mark.parametrize(("first", "second"), [("Cat", "cat"), ("\u304c", "\u304b\u3099")])
+def test_names_the_file_system_takes_for_the_same_are_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], first: str, second: str
+) -> None:
+    write_images(tmp_path / "one", [f"{first}.png"])
+    write_images(tmp_path / "two", [f"{second}.png"])
+    is_case_ignored: bool = (tmp_path / "ONE").exists()
+    arguments: list[str | Path] = [tmp_path / "one", tmp_path / "two", "--preset", "detr/yolos/tiny"]
+    arguments += ["--output-directory", tmp_path / "out"]
+    if is_case_ignored:
+        with pytest.raises(SystemExit):
+            run(*arguments)
+        assert "would overwrite each other's output" in capsys.readouterr().err
+        assert StubDetector.received_settings == []
+    else:
+        run(*arguments)
+        assert len(list((tmp_path / "out").iterdir())) == 2
 
 
 def test_nms_option_suppresses_overlapping_boxes_of_a_class(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -326,6 +363,7 @@ def test_weights_that_cannot_be_loaded_exit_before_writing(
         (RuntimeError("CUDA was requested but is not available."), "CUDA was requested but is not available."),
         (ModuleNotFoundError("the library is not installed", name="ultralytics"), "the library is not installed"),
         (ValueError(), "ValueError()"),
+        (pickle.UnpicklingError("invalid load key"), "UnpicklingError: invalid load key"),
     ],
 )
 def test_why_loading_failed_is_told(
