@@ -1,3 +1,6 @@
+import dataclasses
+from pathlib import Path
+
 import numpy as np
 import pytest
 import torch
@@ -6,7 +9,7 @@ from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
 from object_detection_format import PersonClass
 from PIL import Image
-from scripted_models import ScriptedModel
+from scripted_models import ScriptedModel, export_scripted
 
 from object_detection import (
     DETECTOR_PRESETS,
@@ -14,6 +17,7 @@ from object_detection import (
     DetectionBatch,
     DetectionResult,
     DetectorBackend,
+    DetectorLoader,
     DetectorSettings,
     PostProcessing,
 )
@@ -114,3 +118,19 @@ def test_checkpoints_are_refused() -> None:
     )
     with pytest.raises(ValueError, match="set runtime to onnx or triton"):
         RtmdetParameters.from_settings(settings)
+
+
+def test_a_file_of_one_image_and_one_size(tmp_path: Path) -> None:
+    path: Path = tmp_path / "end2end.onnx"
+    export_scripted(outputs([[[8.0, 4.0, 16.0, 12.0, 0.6]]]), (3, 64, 64), path)
+    settings: DetectorSettings = DetectorSettings(
+        backend=DetectorBackend.RTMDET,
+        parameters={"input_width": 64, "input_height": 64},
+        weights=WeightsSettings(name=str(path)),
+        dataset_class_set=DatasetClassSet.PERSON,
+        execution=RuntimeSettings(runtime=RuntimeKind.ONNX, device=Device.CPU, batch_size=16),
+    )
+    batch: DetectionBatch = DetectorLoader.load(settings).detect_images([Image.new("RGB", (64, 64))] * 3)
+    np.testing.assert_allclose(batch.xyxy, [[8, 4, 16, 12]] * 3, atol=1e-4)
+    with pytest.raises(ValueError, match="only takes images of height 64 and width 64"):
+        DetectorLoader.load(dataclasses.replace(settings, parameters={"input_width": 64, "input_height": 96}))

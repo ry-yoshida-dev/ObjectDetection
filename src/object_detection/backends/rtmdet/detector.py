@@ -100,14 +100,16 @@ class RtmdetDetector(ObjectDetector):
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         ValueError
-            If the backend cannot run the settings.
+            If the backend cannot run the settings, or the ONNX file has another input size.
         FileNotFoundError
             If ``settings.weights.name`` is neither catalog weights nor a file.
         """
         parameters: RtmdetParameters = RtmdetParameters.from_settings(settings)
-        exported: ExportedModel = ExportedModel.open(settings, model_downloader, parameters.triton_model_name)
+        exported: ExportedModel = ExportedModel.open(
+            settings, model_downloader, parameters.input_size, parameters.triton_model_name
+        )
         return cls(
-            settings=settings,
+            settings=exported.settings,
             class_set=parameters.class_set(settings),
             parameters=parameters,
             model=exported.runtime,

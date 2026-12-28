@@ -6,7 +6,7 @@ Runs [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) from checkpoints of 
 
 | `weights.name` | `runtime` | |
 | -------------- | --------- | - |
-| `yolox-s`, ... of the catalog | `onnx`, `triton` | The ONNX files the authors publish. They have a fixed batch of one image, so the presets set `batch_size: 1`. |
+| `yolox-s`, ... of the catalog | `onnx`, `triton` | The ONNX files the authors publish. They have a fixed batch of one image, so the presets set `batch_size: 1`; a larger one is lowered to it. |
 | an `.onnx` file | `onnx`, `triton` | An export of `tools/export_onnx.py` of the YOLOX repository. |
 | a `.pth` or `.pth.tar` file | `pytorch` | A checkpoint of YOLOX or of a project built on it, such as ByteTrack. It needs `architecture`: `nano`, `tiny`, `s`, `m`, `l` or `x`. Darknet-53 runs from its ONNX file only. |
 

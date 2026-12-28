@@ -82,7 +82,8 @@ class YoloxDetector(ObjectDetector):
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         ValueError
-            If the backend cannot run the settings, or the checkpoint has another architecture or number of classes.
+            If the backend cannot run the settings, the checkpoint has another architecture or number of classes, or the
+            ONNX file another input size.
         FileNotFoundError
             If ``settings.weights.name`` is neither catalog weights nor a file.
         """
@@ -91,8 +92,10 @@ class YoloxDetector(ObjectDetector):
         model: ModelRuntime
         license: LicenseExpression
         if parameters.architecture is None:
-            exported: ExportedModel = ExportedModel.open(settings, model_downloader, parameters.triton_model_name)
-            model, license = exported.runtime, exported.license
+            exported: ExportedModel = ExportedModel.open(
+                settings, model_downloader, parameters.input_size, parameters.triton_model_name
+            )
+            model, license, settings = exported.runtime, exported.license, exported.settings
         else:
             checkpoint: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
             license = checkpoint.license

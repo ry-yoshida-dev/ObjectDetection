@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 import numpy as np
@@ -19,6 +18,7 @@ from ...results.tensors import PackedDetectionTensors, PaddedDetectionTensors
 from ...settings.detector import DetectorSettings
 from ...settings.post_processing import PostProcessing
 from ..detector import ObjectDetector
+from ..onnx_image_input import OnnxImageInput
 from ..weights import DETECTION_WEIGHTS
 from .importer import UltralyticsImporter
 from .parameters import UltralyticsParameters
@@ -99,7 +99,10 @@ class UltralyticsDetector(ObjectDetector):
         model_type: type[YOLO] = UltralyticsImporter.model_type()
         downloaded: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
         if settings.execution.runtime is RuntimeKind.ONNX:
-            cls._check_input_size(downloaded.path, parameters)
+            # The library runs a file of a fixed size at that size without a word, whatever size it is asked for.
+            OnnxImageInput.read(downloaded.path).check_size(
+                ImageSize(width=parameters.input_width, height=parameters.input_height)
+            )
         model: YOLO = model_type(downloaded.path)
         if model.task != "detect":
             raise ValueError(f"{settings.weights.name} is a model for the task {model.task}, not for detection.")
@@ -111,21 +114,6 @@ class UltralyticsDetector(ObjectDetector):
             runtime=TorchDevicePlacement(settings.execution.device, settings.execution.precision),
             license=downloaded.license,
         )
-
-    @staticmethod
-    def _check_input_size(path: Path, parameters: UltralyticsParameters) -> None:
-        # The library runs a file of a fixed size at that size without a word, whatever size it is asked for.
-        import onnx
-
-        wanted: tuple[int, int] = (parameters.input_height, parameters.input_width)
-        # The images are the first input; old files list their weights after it. A side the file leaves open is 0.
-        for images in onnx.load(path, load_external_data=False).graph.input[:1]:
-            fixed: list[int] = [side.dim_value for side in images.type.tensor_type.shape.dim[2:4]]
-            if len(fixed) == 2 and any(side not in (0, asked) for side, asked in zip(fixed, wanted, strict=True)):
-                raise ValueError(
-                    f"{path.name} only takes images of height {fixed[0]} and width {fixed[1]}; set input_height and "
-                    + f"input_width to them. got {parameters.input_height} and {parameters.input_width}"
-                )
 
     @staticmethod
     def _classes(names: Mapping[int, str], dataset: DatasetClassSet | None) -> ClassSet:

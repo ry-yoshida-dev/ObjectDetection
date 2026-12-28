@@ -1,4 +1,6 @@
+import dataclasses
 import math
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -23,6 +25,7 @@ from object_detection import (
     DetectorBackend,
     DetectorLoader,
     DetectorSettings,
+    ObjectDetector,
     PostProcessing,
 )
 from object_detection.backends.yolox.detector import YoloxDetector
@@ -274,3 +277,41 @@ def test_a_triton_server_runs_the_same_file(onnx_file: Path, monkeypatch: pytest
 def test_a_missing_file_is_reported(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="neither weights of the catalog nor an existing path"):
         DetectorLoader.load(onnx_settings(tmp_path / "missing.onnx"))
+
+
+def test_a_file_of_one_image_runs_whatever_the_batch_size(onnx_file: Path) -> None:
+    checked: DetectorSettings = onnx_settings(onnx_file)
+    loaded: ObjectDetector = DetectorLoader.load(
+        dataclasses.replace(checked, execution=dataclasses.replace(checked.execution, batch_size=16))
+    )
+    assert loaded.settings.execution.batch_size == 1
+    assert_car(loaded.detect_images([Image.new("RGB", (64, 64)), Image.new("RGB", (32, 32))]))
+
+
+def test_the_input_size_must_be_that_of_the_file(onnx_file: Path) -> None:
+    checked: DetectorSettings = onnx_settings(onnx_file)
+    with pytest.raises(ValueError, match=r"model\.onnx only takes images of height 32 and width 32.*got 32 and 64"):
+        DetectorLoader.load(dataclasses.replace(checked, parameters={**checked.parameters, "input_width": 64}))
+
+
+def test_a_missing_extra_is_named(onnx_file: Path) -> None:
+    script: str = (
+        "import sys\n"
+        + "from importlib.abc import MetaPathFinder\n"
+        + "class Hidden(MetaPathFinder):\n"
+        + "    def find_spec(self, name, path, target=None):\n"
+        + "        if name.split('.')[0] in ('onnx', 'onnxruntime'): raise ModuleNotFoundError(name)\n"
+        + "import inference_engine.runtimes.onnx.model_runtime as runtime\n"
+        + "runtime.find_spec = lambda name: None\n"
+        + "sys.meta_path.insert(0, Hidden())\n"
+        + "from object_detection import DetectorBackend, DetectorLoader, DetectorSettings, DatasetClassSet\n"
+        + "from inference_engine import RuntimeKind, RuntimeSettings\n"
+        + "from model_downloader import WeightsSettings\n"
+        + "DetectorLoader.load(DetectorSettings(backend=DetectorBackend.YOLOX,\n"
+        + "    parameters={'input_width': 32, 'input_height': 32}, weights=WeightsSettings(name=sys.argv[1]),\n"
+        + "    dataset_class_set=DatasetClassSet.COCO80, execution=RuntimeSettings(runtime=RuntimeKind.ONNX)))\n"
+    )
+    completed: subprocess.CompletedProcess[str] = subprocess.run(
+        [sys.executable, "-c", script, str(onnx_file)], capture_output=True, text=True, check=False
+    )
+    assert "inference-engine[onnx]" in completed.stderr.splitlines()[-1]
