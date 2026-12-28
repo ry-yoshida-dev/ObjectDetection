@@ -46,8 +46,8 @@ the API.
   ending with a traceback and without the rest of the images.
 - `object-detect` refuses an `--output-directory` that is a file, lies below one or cannot be written before it loads the
   weights.
-- `object-detect` refuses images whose names differ only in the case of letters or the Unicode form where the file system
-  ignores these, instead of overwriting the detections of the first image.
+- `object-detect` refuses images whose names differ only in the case of letters or the Unicode form. Where the file
+  system ignores these, the detections of the first image were overwritten.
 - `object-detect` reports damaged weights and settings files instead of ending with a traceback.
 - `yolox`, `rtmdet` and `rows_after_suppression` suppress overlapping boxes also when another box of the batch is huge,
   infinite or not a number.

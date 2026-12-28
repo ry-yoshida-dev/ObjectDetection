@@ -201,22 +201,16 @@ def test_an_output_directory_that_cannot_be_made_is_refused_before_loading(tmp_p
 
 
 @pytest.mark.parametrize(("first", "second"), [("Cat", "cat"), ("\u304c", "\u304b\u3099")])
-def test_names_the_file_system_takes_for_the_same_are_refused(
+def test_names_a_file_system_may_take_for_the_same_are_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], first: str, second: str
 ) -> None:
     write_images(tmp_path / "one", [f"{first}.png"])
     write_images(tmp_path / "two", [f"{second}.png"])
-    is_case_ignored: bool = (tmp_path / "ONE").exists()
     arguments: list[str | Path] = [tmp_path / "one", tmp_path / "two", "--preset", "detr/yolos/tiny"]
-    arguments += ["--output-directory", tmp_path / "out"]
-    if is_case_ignored:
-        with pytest.raises(SystemExit):
-            run(*arguments)
-        assert "would overwrite each other's output" in capsys.readouterr().err
-        assert StubDetector.received_settings == []
-    else:
-        run(*arguments)
-        assert len(list((tmp_path / "out").iterdir())) == 2
+    with pytest.raises(SystemExit):
+        run(*arguments, "--output-directory", tmp_path / "out")
+    assert "would overwrite each other's output" in capsys.readouterr().err
+    assert StubDetector.received_settings == []
 
 
 def test_nms_option_suppresses_overlapping_boxes_of_a_class(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
