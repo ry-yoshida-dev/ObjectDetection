@@ -72,7 +72,7 @@ def test_boxes_are_mapped_back_to_each_image() -> None:
     assert set(batch.class_names) == {"person"}
 
 
-def test_images_are_normalized_with_the_training_statistics() -> None:
+def test_images_are_standardized_with_the_training_statistics() -> None:
     model: ScriptedModel = ScriptedModel(outputs([[[0.0, 0.0, 1.0, 1.0, 0.9]]]))
     detector(model, PostProcessing()).detect(Image.new("RGB", (64, 32), (10, 20, 30)))
     (images,) = model.received

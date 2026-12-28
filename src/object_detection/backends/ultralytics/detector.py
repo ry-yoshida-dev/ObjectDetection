@@ -8,18 +8,18 @@ import numpy as np
 import torch
 from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
-from inference_engine import HostDownload, HostUpload, Precision, TensorRowGroups, TorchRuntime
+from image_tools import ImageSize
+from inference_engine import HostDownloader, HostUploader, Precision, TensorRowGroups, TorchDevicePlacement
 from model_downloader import DownloadedModel, ModelDownloader
 from PIL import Image
 
 from ...classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
-from ...results.tensors import DetectionTensors, PackedDetectionTensors
+from ...results.tensors import PackedDetectionTensors, PaddedDetectionTensors
 from ...settings.detector import DetectorSettings
 from ...settings.post_processing import PostProcessing
 from ..detector import ObjectDetector
 from ..weights import DETECTION_WEIGHTS
-from .library import UltralyticsLibrary
+from .importer import UltralyticsImporter
 from .parameters import UltralyticsParameters
 
 if TYPE_CHECKING:
@@ -42,13 +42,13 @@ class UltralyticsDetector(ObjectDetector):
         Parameters of the settings.
     model : YOLO
         Loaded model.
-    runtime : TorchRuntime
+    runtime : TorchDevicePlacement
         Device the library runs the model on.
     """
 
     parameters: UltralyticsParameters
     model: YOLO
-    runtime: TorchRuntime
+    runtime: TorchDevicePlacement
 
     @property
     @override
@@ -95,7 +95,7 @@ class UltralyticsDetector(ObjectDetector):
             If ``settings.weights.name`` is neither catalog weights nor a file.
         """
         parameters: UltralyticsParameters = UltralyticsParameters.from_settings(settings)
-        model_type: type[YOLO] = UltralyticsLibrary.model_type()
+        model_type: type[YOLO] = UltralyticsImporter.model_type()
         downloaded: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
         model: YOLO = model_type(downloaded.path)
         if model.task != "detect":
@@ -105,7 +105,7 @@ class UltralyticsDetector(ObjectDetector):
             class_set=cls._classes(model.names, settings.dataset_class_set),
             parameters=parameters,
             model=model,
-            runtime=TorchRuntime(settings.execution.device, settings.execution.precision),
+            runtime=TorchDevicePlacement(settings.execution.device, settings.execution.precision),
             license=downloaded.license,
         )
 
@@ -131,7 +131,7 @@ class UltralyticsDetector(ObjectDetector):
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionTensors:
+    ) -> PaddedDetectionTensors:
         found: list[Boxes] = [
             result.boxes
             for result in self.model.predict(
@@ -156,16 +156,16 @@ class UltralyticsDetector(ObjectDetector):
             class_set=self.class_set,
             image_sizes=tuple(image_sizes),
             row_groups=TensorRowGroups.from_counts(
-                HostUpload.tensor(counts, torch.int64, confidences.device), sum(counts)
+                HostUploader.tensor(counts, torch.int64, confidences.device), sum(counts)
             ),
         )
         ranked: PackedDetectionTensors = detections.select(detections.rows_by_confidence())
-        return DetectionTensors.from_packed(ranked, post_processing.max_detections)
+        return PaddedDetectionTensors.from_packed(ranked, post_processing.max_detections)
 
     @staticmethod
     def _host_images(images: Sequence[Image.Image] | Sequence[torch.Tensor]) -> list[Image.Image]:
         # The library letterboxes on the host and takes tensors only when they are letterboxed already.
         tensors: list[torch.Tensor] = [image.permute(1, 2, 0) for image in images if isinstance(image, torch.Tensor)]
         if tensors:
-            return [Image.fromarray(np.asarray(tensor)) for tensor in HostDownload.tensors(tensors)]
+            return [Image.fromarray(np.asarray(tensor)) for tensor in HostDownloader.tensors(tensors)]
         return [image for image in images if isinstance(image, Image.Image)]

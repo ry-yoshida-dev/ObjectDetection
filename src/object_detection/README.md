@@ -10,7 +10,6 @@ A detector interface that does not depend on the model: settings choose a backen
 | --------- | ----------- |
 | [settings/](./settings/README.md) | What a caller starts from: the settings of a detector and the packaged presets. |
 | [backends/](./backends/README.md) | `ObjectDetector`, the loaded detector callers use, its implementations, and their downloadable weights. |
-| [preprocessing/](./preprocessing/README.md) | Resizing and normalization of images for networks without an image processor of their own. |
 | [postprocessing/](./postprocessing/README.md) | The choice of detections among the boxes such a network predicts. |
 | [export/](./export/README.md) | `DetectorExporter`, which exports a checkpoint to ONNX for ONNX Runtime or a Triton server. |
 | [config/](./config/README.md) | The YAML presets, by backend. |

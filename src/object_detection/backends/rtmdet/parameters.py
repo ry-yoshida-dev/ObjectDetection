@@ -4,11 +4,11 @@ from typing import Self, override
 from inference_engine import RuntimeKind
 
 from ...settings.detector import DetectorSettings
-from ..model_parameters import ModelParameters
+from ..fixed_input_parameters import FixedInputParameters
 
 
 @dataclass(frozen=True, kw_only=True)
-class RtmdetParameters(ModelParameters):
+class RtmdetParameters(FixedInputParameters):
     """
     Parameters of RTMDet: the ``parameters`` section of ``DetectorSettings`` with ``backend: rtmdet``.
 
@@ -37,7 +37,7 @@ class RtmdetParameters(ModelParameters):
         TypeError
             If a parameter has a value of another type.
         ValueError
-            As ``ModelParameters.from_settings``, or if ``runtime`` is ``pytorch``.
+            As ``FixedInputParameters.from_settings``, or if ``runtime`` is ``pytorch``.
         """
         parameters: Self = super().from_settings(settings)
         if settings.execution.runtime is RuntimeKind.PYTORCH:

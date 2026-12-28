@@ -12,9 +12,9 @@ if TYPE_CHECKING:
     from ultralytics import YOLO
 
 
-class UltralyticsLibrary:
+class UltralyticsImporter:
     """
-    Import of the optional Ultralytics library, so that it only runs models.
+    Imports the optional Ultralytics library, so that it only runs models.
 
     By itself the library downloads files, installs missing packages, sends usage data and rewrites a settings file in
     the user's home. The environment variables it documents turn this off; it reads them once, when it is imported.

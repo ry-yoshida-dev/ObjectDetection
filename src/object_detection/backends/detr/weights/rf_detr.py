@@ -14,9 +14,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="Roboflow",
     origin=WorkOrigin(
         authors="Isaac Robinson et al., Roboflow",
@@ -27,7 +27,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 RF_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rf-detr-nano",
         "9f201577d9415f0378084748d27e68586e6b3600",
         (
@@ -49,7 +49,7 @@ RF_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rf-detr-small",
         "3bdc465063270f99769da5a1b4c00c68bd2d439d",
         (
@@ -71,7 +71,7 @@ RF_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rf-detr-base",
         "7b95b089788e6c7db56d5ea9b0a07ca08ea6ac0a",
         (
@@ -93,7 +93,7 @@ RF_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rf-detr-base-2",
         "d590d33f54a30338b6d664bdac0c0575ad1d75a8",
         (
@@ -115,7 +115,7 @@ RF_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rf-detr-medium",
         "1b5b672408f86dd38e05dd3cf3f2e0834e545a59",
         (
@@ -137,7 +137,7 @@ RF_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rf-detr-large",
         "f62f7dd5252b61097cbace33886045816dadbde9",
         (

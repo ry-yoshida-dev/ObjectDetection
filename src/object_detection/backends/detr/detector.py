@@ -6,15 +6,15 @@ from typing import override
 import torch
 from array_type import Int64Array
 from dataclass_initializer import DataclassInitializer
-from image_size import ImageSize
-from inference_engine import ModelRuntime, RuntimeKind, TorchModelRuntime, TorchRuntime
+from image_tools import ImageSize
+from inference_engine import ModelRuntime, RuntimeKind, TorchDevicePlacement, TorchModelRuntime
 from license_kit import LicenseExpression
 from model_downloader import ModelDownloader, TransformersLocation
 from model_loader.transformers import TransformersLoader
 from PIL import Image
 from transformers.image_processing_utils import BaseImageProcessor
 
-from ...results.tensors import DetectionTensors
+from ...results.tensors import PaddedDetectionTensors
 from ...settings.detector import DetectorSettings
 from ...settings.post_processing import PostProcessing
 from ..detector import ObjectDetector
@@ -133,7 +133,7 @@ class DetrDetector(ObjectDetector):
         if manifest is None:
             model = TorchModelRuntime(
                 DetrModule(loader.load_model(parameters.family.model_class)),
-                TorchRuntime(settings.execution.device, settings.execution.precision),
+                TorchDevicePlacement(settings.execution.device, settings.execution.precision),
                 DetrModule.INPUT_NAMES,
                 DetrModule.OUTPUT_NAMES,
             )
@@ -165,8 +165,8 @@ class DetrDetector(ObjectDetector):
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionTensors:
-        parts: list[DetectionTensors] = []
+    ) -> PaddedDetectionTensors:
+        parts: list[PaddedDetectionTensors] = []
         order: list[int] = []
         for batch in DetrPixelBatch.group(self.processor, images, self.device):
             outputs: dict[str, torch.Tensor] = self.model.run_tensors({DetrModule.PIXEL_VALUES: batch.pixel_values})
@@ -182,4 +182,4 @@ class DetrDetector(ObjectDetector):
             order.extend(batch.image_indices)
         # Batches follow the processed sizes; the position of every input image in the joined rows restores the order.
         positions: list[int] = sorted(range(len(order)), key=order.__getitem__)
-        return DetectionTensors.concatenate(parts).select_images(positions)
+        return PaddedDetectionTensors.concatenate(parts).select_images(positions)

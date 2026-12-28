@@ -26,8 +26,9 @@ Unit tests on tiny random checkpoints built locally, so no weights are downloade
 | [test_row_aligned_data.py](./test_row_aligned_data.py) | Embeddings and keypoints following detections through every operation, in both forms. |
 | [test_detector.py](./test_detector.py) | Loading and detecting with every family, on images and on tensors (CUDA and MPS when available). |
 | [test_detr_export.py](./test_detr_export.py) | ONNX and in-process Triton round trips. |
-| [test_letterboxed_models.py](./test_letterboxed_models.py) | What `yolox` and `rtmdet` share: settings, classes, resizing and normalization. |
-| [test_yolox.py](./test_yolox.py) | Decoding and suppression against a scalar reference, letterboxing, ONNX Runtime and in-process Triton. |
+| [test_fixed_input_parameters.py](./test_fixed_input_parameters.py) | The settings and classes `yolox` and `rtmdet` share. |
+| [test_box_restorer.py](./test_box_restorer.py) | Boxes mapped from resized images back to the images. |
+| [test_yolox.py](./test_yolox.py) | Decoding and suppression against a scalar reference, resizing, ONNX Runtime and in-process Triton. |
 | [test_yolox_checkpoint.py](./test_yolox_checkpoint.py) | Checkpoints of every YOLOX architecture in PyTorch, and against their ONNX export. |
 | [test_rtmdet.py](./test_rtmdet.py) | Mapping of boxes back to the images, normalization and the person classes. |
 | [test_ultralytics.py](./test_ultralytics.py) | What the library is asked for, its import with side effects off, and everything that works without it. |

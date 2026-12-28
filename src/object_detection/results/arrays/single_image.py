@@ -1,18 +1,23 @@
+from __future__ import annotations
+
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from typing import Self, override
+from typing import TYPE_CHECKING, Self, override
 
 import numpy as np
 from array_type import Float64Array, Int64Array
 from geometry import Boxes2D
-from image_size import ImageSize
 
-from ..array import ArrayDetections
+from ..array import DetectionRows
 from ..detection import Detection
+
+if TYPE_CHECKING:
+    # image_tools loads PyTorch, which these results do without.
+    from image_tools import ImageSize
 
 
 @dataclass(frozen=True, eq=False)
-class DetectionResult(ArrayDetections):
+class DetectionResult(DetectionRows):
     """
     Detections of one image, for applications that show or store images one by one, given by ``ObjectDetector.detect``
     and by indexing a ``DetectionBatch``, whose arrays it views.

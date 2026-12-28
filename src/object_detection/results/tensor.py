@@ -3,13 +3,13 @@ from dataclasses import dataclass
 
 import torch
 from geometry import Boxes2D
-from image_size import ImageSize
+from image_tools import ImageSize
 
 from ..classes import ClassSet
 
 
 @dataclass(frozen=True, eq=False)
-class TensorDetections(ABC):
+class DetectionTensors(ABC):
     """
     Detections of many images as tensors on one device: what the padded and the packed form share.
 

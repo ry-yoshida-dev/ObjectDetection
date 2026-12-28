@@ -6,14 +6,14 @@ from inference_engine import RuntimeKind
 from model_downloader import WeightFormat
 
 from ...settings.detector import DetectorSettings
-from ..model_parameters import ModelParameters
+from ..fixed_input_parameters import FixedInputParameters
 from ..weights import DETECTION_WEIGHTS
 from .network.architecture import YoloxArchitecture
-from .normalization import YoloxNormalization
+from .pixel_format import YoloxPixelFormat
 
 
 @dataclass(frozen=True, kw_only=True)
-class YoloxParameters(ModelParameters):
+class YoloxParameters(FixedInputParameters):
     """
     Parameters of YOLOX: the ``parameters`` section of ``DetectorSettings`` with ``backend: yolox``.
 
@@ -29,7 +29,7 @@ class YoloxParameters(ModelParameters):
         IoU above which the less confident of two boxes is removed, in ``[0, 1]``.
     is_nms_class_agnostic : bool
         Whether boxes of different classes remove each other too.
-    input_normalization : YoloxNormalization
+    pixel_format : YoloxPixelFormat
         Pixel values the weights were trained on.
     architecture : YoloxArchitecture | None
         Size of the network of a checkpoint, which needs it; None for ONNX files, which hold the network.
@@ -43,7 +43,7 @@ class YoloxParameters(ModelParameters):
 
     nms_iou_threshold: float = 0.45
     is_nms_class_agnostic: bool = True
-    input_normalization: YoloxNormalization = YoloxNormalization.RAW_BGR
+    pixel_format: YoloxPixelFormat = YoloxPixelFormat.RAW_BGR
     architecture: YoloxArchitecture | None = None
 
     @override
@@ -75,7 +75,7 @@ class YoloxParameters(ModelParameters):
         TypeError
             If a parameter has a value of another type.
         ValueError
-            As ``ModelParameters.from_settings``, or if ``runtime`` is ``pytorch`` for an ONNX file or without
+            As ``FixedInputParameters.from_settings``, or if ``runtime`` is ``pytorch`` for an ONNX file or without
             ``architecture``, or another one with it.
         """
         parameters: Self = super().from_settings(settings)

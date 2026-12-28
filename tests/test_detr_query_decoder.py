@@ -7,14 +7,14 @@ import torch
 from array_type import Float64Array
 from conftest import load_id2label
 from geometry import Box2DFormat
-from image_size import ImageSize
+from image_tools import ImageSize
 from object_detection_format import Coco80Class
 from transformers import DetrImageProcessor, RTDetrImageProcessor
 
 from object_detection import DatasetClassSet, DetectionBatch, PostProcessing
 from object_detection.backends.detr.label_columns import DetrLabelColumns
 from object_detection.backends.detr.query_decoder import DetrQueryDecoder
-from object_detection.results.tensors import DetectionTensors
+from object_detection.results.tensors import PaddedDetectionTensors
 
 IMAGE_SIZES: list[ImageSize] = [ImageSize(width=640, height=480), ImageSize(width=300, height=500)]
 QUERY_COUNT: int = 30
@@ -140,7 +140,7 @@ def test_shapes_are_checked() -> None:
 def test_tensor_decoding_keeps_fixed_shapes_on_the_device() -> None:
     logits, boxes = random_outputs(80)
     decoder: DetrQueryDecoder = DetrQueryDecoder(contiguous_columns(), is_softmax_scored=False)
-    tensors: DetectionTensors = decoder.decode(
+    tensors: PaddedDetectionTensors = decoder.decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.9, max_detections=20), None
     )
     assert tensors.boxes.value.shape == (2, 20, 4)
@@ -161,7 +161,7 @@ def test_empty_boxes_are_ranked_but_are_no_detections(
     # Every query but one has no size or is outside the image.
     boxes[:, 1::2, 2:] = 0.0
     boxes[:, 2::2, :2] = 5.0
-    detections: DetectionTensors = DetrQueryDecoder(label_columns, is_softmax_scored=is_softmax_scored).decode(
+    detections: PaddedDetectionTensors = DetrQueryDecoder(label_columns, is_softmax_scored=is_softmax_scored).decode(
         logits, boxes, IMAGE_SIZES, PostProcessing(confidence_threshold=0.0, max_detections=QUERY_COUNT * 80), None
     )
     batch: DetectionBatch = detections.to_batch()

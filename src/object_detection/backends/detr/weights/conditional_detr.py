@@ -10,9 +10,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="microsoft",
     origin=WorkOrigin(
         authors="Depu Meng et al., Microsoft Research Asia",
@@ -23,7 +23,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 CONDITIONAL_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "conditional-detr-resnet-50",
         "8f8795fb7c319c7862d4f4cd699e76bb09cf2593",
         (

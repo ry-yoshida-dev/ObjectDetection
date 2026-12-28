@@ -1,7 +1,7 @@
 from .packed import PackedDetectionTensors
-from .padded import DetectionTensors
+from .padded import PaddedDetectionTensors
 
 __all__ = [
-    "DetectionTensors",
+    "PaddedDetectionTensors",
     "PackedDetectionTensors",
 ]

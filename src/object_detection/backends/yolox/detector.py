@@ -1,21 +1,21 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import override
 
 import torch
 from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
-from inference_engine import ModelRuntime, TorchModelRuntime, TorchRuntime
+from image_tools import ContentPosition, ImageSize, PaddedResizer, SizeRounding
+from inference_engine import ModelRuntime, TorchDevicePlacement, TorchModelRuntime
 from license_kit import LicenseExpression
 from model_downloader import DownloadedModel, ModelDownloader
 from model_loader import StateDictLoader
 from PIL import Image
 
 from ...classes import ClassSet
-from ...postprocessing import DetectionSelection
-from ...preprocessing import Letterbox
-from ...results.tensors import DetectionTensors
+from ...postprocessing import BoxRestorer, DetectionSelector
+from ...results.tensors import PaddedDetectionTensors
 from ...settings.detector import DetectorSettings
 from ...settings.post_processing import PostProcessing
 from ..detector import ObjectDetector
@@ -54,7 +54,7 @@ class YoloxDetector(ObjectDetector):
         Returns
         -------
         torch.device
-            Where the images are letterboxed and the model takes them.
+            Where the images are resized and the model takes them.
         """
         return self.model.tensor_device
 
@@ -100,7 +100,7 @@ class YoloxDetector(ObjectDetector):
                 YoloxNetwork.from_state(
                     StateDictLoader(state_key="model").load(checkpoint.path), parameters.architecture, len(class_set)
                 ),
-                TorchRuntime(settings.execution.device, settings.execution.precision),
+                TorchDevicePlacement(settings.execution.device, settings.execution.precision),
                 YoloxNetwork.INPUT_NAMES,
                 YoloxNetwork.OUTPUT_NAMES,
             )
@@ -113,29 +113,27 @@ class YoloxDetector(ObjectDetector):
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionTensors:
-        letterboxes: list[Letterbox] = [self._letterbox(size) for size in image_sizes]
-        inputs: torch.Tensor = Letterbox.stack(images, letterboxes, self.parameters.input_size, self.device)
+    ) -> PaddedDetectionTensors:
+        inputs: torch.Tensor = self._resizer.resize_batch(images, device=self.device).float()
         (predictions,) = self.model.run_tensors(
-            {self.model.input_names[0]: self.parameters.input_normalization.pixels.apply(inputs)}
+            {self.model.input_names[0]: self.parameters.pixel_format.from_rgb(inputs)}
         ).values()
-        return DetectionSelection(
+        return DetectionSelector(
             nms_iou_threshold=self.parameters.nms_iou_threshold,
             is_nms_class_agnostic=self.parameters.is_nms_class_agnostic,
-        ).apply(self._candidates(predictions, letterboxes, image_sizes), post_processing, class_indices)
+        ).select(self._candidates(predictions, image_sizes), post_processing, class_indices)
 
-    def _letterbox(self, image_size: ImageSize) -> Letterbox:
-        scale: float = Letterbox.largest_scale(image_size, self.parameters.input_size)
-        return Letterbox(
-            width=max(1, int(image_size.width * scale)),
-            height=max(1, int(image_size.height * scale)),
-            scale_x=scale,
-            scale_y=scale,
+    @cached_property
+    def _resizer(self) -> PaddedResizer:
+        return PaddedResizer(
+            size=self.parameters.input_size,
+            border_value=114.0,
+            position=ContentPosition.TOP_LEFT,
+            rounding=SizeRounding.CUT_OFF,
+            is_rounding_compensated=False,
         )
 
-    def _candidates(
-        self, predictions: torch.Tensor, letterboxes: Sequence[Letterbox], image_sizes: Sequence[ImageSize]
-    ) -> DetectionTensors:
+    def _candidates(self, predictions: torch.Tensor, image_sizes: Sequence[ImageSize]) -> PaddedDetectionTensors:
         grid: YoloxGrid = YoloxGrid(self.parameters.input_size)
         expected: tuple[int, int] = (grid.cell_count, 5 + len(self.class_set))
         if predictions.ndim != 3 or tuple(predictions.shape[1:]) != expected:
@@ -147,8 +145,10 @@ class YoloxDetector(ObjectDetector):
         values: torch.Tensor = predictions.float()
         class_scores, classes = values[..., 5:].max(2)
         confidences: torch.Tensor = values[..., 4] * class_scores
-        return DetectionTensors(
-            boxes=Letterbox.restore(Boxes2D(grid.decode(values[..., :4]), Box2DFormat.CXCYWH), letterboxes),
+        return PaddedDetectionTensors(
+            boxes=BoxRestorer(resizer=self._resizer).restore(
+                Boxes2D(grid.decode(values[..., :4]), Box2DFormat.CXCYWH), image_sizes
+            ),
             confidences=confidences,
             class_indices=classes,
             class_set=self.class_set,

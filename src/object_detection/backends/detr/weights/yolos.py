@@ -10,9 +10,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="hustvl",
     origin=WorkOrigin(
         authors="Yuxin Fang et al., Huazhong University of Science and Technology",
@@ -23,7 +23,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 YOLOS_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "yolos-tiny",
         "95a90f3c189fbfca3bcfc6d7315b9e84d95dc2de",
         (
@@ -45,7 +45,7 @@ YOLOS_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "yolos-small",
         "3d8f7130d3ce4907cb206fe1c8485dc8fe8703de",
         (

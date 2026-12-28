@@ -1,18 +1,19 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import ClassVar, override
 
 import torch
 from array_type import Int64Array
+from data_scaler import FixedStandardizer
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
+from image_tools import ContentPosition, ImageSize, PaddedResizer, SizeRounding
 from inference_engine import ModelRuntime
 from model_downloader import ModelDownloader
 from PIL import Image
 
-from ...postprocessing import DetectionSelection
-from ...preprocessing import Letterbox, PixelNormalization
-from ...results.tensors import DetectionTensors
+from ...postprocessing import BoxRestorer, DetectionSelector
+from ...results.tensors import PaddedDetectionTensors
 from ...settings.detector import DetectorSettings
 from ...settings.post_processing import PostProcessing
 from ..detector import ObjectDetector
@@ -30,7 +31,7 @@ class RtmdetDetector(ObjectDetector):
     above 0.5 and boxes scoring below 0.05 are gone, and at most 100 remain (``detail.json`` of the archives). A lower
     ``confidence_threshold`` therefore finds nothing more.
 
-    Images are resized and normalized as the test pipeline of every RTMDet config of mmdetection does, which
+    Images are resized and standardized as the test pipeline of every RTMDet config of mmdetection does, which
     ``pipeline.json`` next to the published models repeats. mmdeploy names the outputs: ``dets`` are boxes in input
     pixels with their scores, (x1, y1, x2, y2, score) of shape (B, N, 5), and ``labels`` their classes, shape (B, N).
 
@@ -49,8 +50,8 @@ class RtmdetDetector(ObjectDetector):
 
     BOXES: ClassVar[str] = "dets"
     LABELS: ClassVar[str] = "labels"
-    NORMALIZATION: ClassVar[PixelNormalization] = PixelNormalization(
-        is_bgr=True, mean=(103.53, 116.28, 123.675), standard_deviation=(57.375, 57.12, 58.395)
+    STANDARDIZATION: ClassVar[FixedStandardizer] = FixedStandardizer(
+        mean=(103.53, 116.28, 123.675), standard_deviation=(57.375, 57.12, 58.395)
     )
 
     parameters: RtmdetParameters
@@ -71,7 +72,7 @@ class RtmdetDetector(ObjectDetector):
         Returns
         -------
         torch.device
-            Where the images are letterboxed and the model takes them.
+            Where the images are resized and the model takes them.
         """
         return self.model.tensor_device
 
@@ -120,33 +121,32 @@ class RtmdetDetector(ObjectDetector):
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionTensors:
-        letterboxes: list[Letterbox] = [self._letterbox(size) for size in image_sizes]
-        inputs: torch.Tensor = Letterbox.stack(images, letterboxes, self.parameters.input_size, self.device)
+    ) -> PaddedDetectionTensors:
+        inputs: torch.Tensor = self._resizer.resize_batch(images, device=self.device).float()
         outputs: dict[str, torch.Tensor] = self.model.run_tensors(
-            {self.model.input_names[0]: self.NORMALIZATION.apply(inputs)}
+            {self.model.input_names[0]: self.STANDARDIZATION.transform(inputs.flip(1), axis=1)}
         )
-        return DetectionSelection().apply(
-            self._candidates(outputs, letterboxes, image_sizes), post_processing, class_indices
+        return DetectionSelector().select(self._candidates(outputs, image_sizes), post_processing, class_indices)
+
+    @cached_property
+    def _resizer(self) -> PaddedResizer:
+        return PaddedResizer(
+            size=self.parameters.input_size,
+            border_value=114.0,
+            position=ContentPosition.TOP_LEFT,
+            rounding=SizeRounding.HALF_UP,
+            is_rounding_compensated=True,
         )
 
-    def _letterbox(self, image_size: ImageSize) -> Letterbox:
-        scale: float = Letterbox.largest_scale(image_size, self.parameters.input_size)
-        width: int = max(1, int(image_size.width * scale + 0.5))
-        height: int = max(1, int(image_size.height * scale + 0.5))
-        return Letterbox(
-            width=width, height=height, scale_x=width / image_size.width, scale_y=height / image_size.height
-        )
-
-    def _candidates(
-        self, outputs: dict[str, torch.Tensor], letterboxes: Sequence[Letterbox], image_sizes: Sequence[ImageSize]
-    ) -> DetectionTensors:
+    def _candidates(self, outputs: dict[str, torch.Tensor], image_sizes: Sequence[ImageSize]) -> PaddedDetectionTensors:
         detections: torch.Tensor = outputs[self.BOXES]
         if detections.ndim != 3 or detections.shape[2] != 5:
             raise ValueError(f"dets must have shape (B, N, 5). got {tuple(detections.shape)}")
         confidences: torch.Tensor = detections[..., 4].float()
-        return DetectionTensors(
-            boxes=Letterbox.restore(Boxes2D(detections[..., :4], Box2DFormat.XYXY), letterboxes),
+        return PaddedDetectionTensors(
+            boxes=BoxRestorer(resizer=self._resizer).restore(
+                Boxes2D(detections[..., :4], Box2DFormat.XYXY), image_sizes
+            ),
             confidences=confidences,
             class_indices=outputs[self.LABELS].long(),
             class_set=self.class_set,

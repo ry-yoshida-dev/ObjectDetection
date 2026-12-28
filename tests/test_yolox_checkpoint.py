@@ -68,9 +68,9 @@ def test_every_architecture_has_its_published_size(architecture: YoloxArchitectu
     assert count / 1e6 == pytest.approx(PUBLISHED_MILLIONS[architecture], rel=0.01)
 
 
-@pytest.mark.parametrize("normalization", ["raw_bgr", "imagenet_rgb"])
+@pytest.mark.parametrize("pixel_format", ["raw_bgr", "imagenet_rgb"])
 def test_a_checkpoint_detects_as_its_onnx_export(
-    network: YoloxNetwork, checkpoint: Path, tmp_path: Path, normalization: str
+    network: YoloxNetwork, checkpoint: Path, tmp_path: Path, pixel_format: str
 ) -> None:
     exported: Path = tmp_path / "model.onnx"
     OnnxExporter().export(
@@ -83,8 +83,8 @@ def test_a_checkpoint_detects_as_its_onnx_export(
     batches: list[DetectionBatch] = [
         DetectorLoader.load(checked).detect_images(images())
         for checked in (
-            settings(checkpoint, RuntimeKind.PYTORCH, architecture="nano", input_normalization=normalization),
-            settings(exported, RuntimeKind.ONNX, input_normalization=normalization),
+            settings(checkpoint, RuntimeKind.PYTORCH, architecture="nano", pixel_format=pixel_format),
+            settings(exported, RuntimeKind.ONNX, pixel_format=pixel_format),
         )
     ]
     assert len(batches[0].confidences) > 0
@@ -92,8 +92,8 @@ def test_a_checkpoint_detects_as_its_onnx_export(
     np.testing.assert_allclose(batches[0].xyxy, batches[1].xyxy, atol=1e-2)
 
 
-def test_imagenet_normalization_is_that_of_bytetrack() -> None:
-    checked: DetectorSettings = settings("model.onnx", RuntimeKind.ONNX, input_normalization="imagenet_rgb")
+def test_the_imagenet_pixel_format_is_that_of_bytetrack() -> None:
+    checked: DetectorSettings = settings("model.onnx", RuntimeKind.ONNX, pixel_format="imagenet_rgb")
     parameters: YoloxParameters = YoloxParameters.from_settings(checked)
     model: ScriptedModel = ScriptedModel({"output": torch.zeros(1, 96 + 24 + 6, 6)})
     YoloxDetector(

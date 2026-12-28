@@ -7,7 +7,7 @@ from typing import cast
 import numpy as np
 import pytest
 import torch
-from image_size import ImageSize
+from image_tools import ImageSize
 from inference_engine import Device, RuntimeKind, RuntimeSettings, TritonProtocol
 from inference_engine.testing import InProcessTritonServer
 from license_kit import UNDECLARED_LICENSE
@@ -164,7 +164,7 @@ def test_detections_equal_a_plain_reference(agnostic: bool) -> None:
         assert_rows(batch[image], expected)
 
 
-def test_images_are_letterboxed_in_bgr() -> None:
+def test_images_are_resized_in_bgr() -> None:
     model: ScriptedModel = ScriptedModel({"output": random_predictions(2)})
     detector(settings(PostProcessing(), batch_size=2), model).detect_images(
         [Image.new("RGB", (48, 64), (10, 20, 30)), Image.new("RGB", (30, 7), (10, 20, 30))]

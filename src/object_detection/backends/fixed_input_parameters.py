@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Self
 
 from dataclass_initializer import DataclassInitializer
-from image_size import ImageSize
+from image_tools import ImageSize
 from inference_engine import RuntimeKind
 
 from ..classes import ClassSet, CustomClass, CustomClasses
@@ -10,10 +10,10 @@ from ..settings.detector import DetectorSettings
 
 
 @dataclass(frozen=True, kw_only=True)
-class ModelParameters:
+class FixedInputParameters:
     """
-    What weights do not say about themselves, for the backends that run a network on letterboxed images: the part of the
-    ``parameters`` section of ``DetectorSettings`` they share.
+    What weights do not say about themselves, for the backends that resize images to one input size themselves: the
+    part of the ``parameters`` section of ``DetectorSettings`` they share.
 
     With ``runtime`` ``triton``, the server holds the model and ``weights`` only names what the intended use is checked
     for.

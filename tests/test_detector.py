@@ -30,7 +30,7 @@ from object_detection import (
 )
 from object_detection.backends.detr import DetrFamily
 from object_detection.backends.detr.detector import DetrDetector
-from object_detection.results.tensors import DetectionTensors
+from object_detection.results.tensors import PaddedDetectionTensors
 
 EVERY_CLASS: PostProcessing = PostProcessing(confidence_threshold=0.0, max_detections=8)
 
@@ -258,7 +258,7 @@ def test_tensor_detection_equals_detection_of_images(checkpoint_factory: Checkpo
     detector: ObjectDetector = DetectorLoader.load(
         coco_settings(checkpoint_factory(family, coco_labels_of(family)), family)
     )
-    tensors: DetectionTensors = detector.detect_tensors(image_tensors())
+    tensors: PaddedDetectionTensors = detector.detect_tensors(image_tensors())
     assert len(tensors) == 3
     assert tensors.device == torch.device("cpu")
     assert [size.width for size in tensors.image_sizes] == [80, 40, 80]
@@ -270,7 +270,7 @@ def test_tensor_detection_of_a_batch_tensor(checkpoint_factory: CheckpointFactor
         coco_settings(checkpoint_factory(DetrFamily.RT_DETR, "contiguous_coco_darknet_names"), DetrFamily.RT_DETR)
     )
     same_size: list[torch.Tensor] = [image_tensors()[0], image_tensors()[2]]
-    tensors: DetectionTensors = detector.detect_tensors(torch.stack(same_size), EVERY_CLASS)
+    tensors: PaddedDetectionTensors = detector.detect_tensors(torch.stack(same_size), EVERY_CLASS)
     expected: DetectionBatch = detector.detect_images([images()[0], images()[2]], EVERY_CLASS)
     assert_same_detections(tensors.to_batch(), expected)
     assert tensors.pack(tensors.valid_rows()).row_groups.counts.tolist() == [len(result) for result in expected]
@@ -299,7 +299,7 @@ def test_tensor_detection_stays_on_cuda(checkpoint_factory: CheckpointFactory) -
             execution=dataclasses.replace(coco_settings(directory, DetrFamily.D_FINE).execution, device=Device.CUDA),
         )
     )
-    tensors: DetectionTensors = detector.detect_tensors([image.cuda() for image in image_tensors()])
+    tensors: PaddedDetectionTensors = detector.detect_tensors([image.cuda() for image in image_tensors()])
     assert tensors.device.type == "cuda"
     assert tensors.pack(tensors.valid_rows()).roi_boxes().device.type == "cuda"
     reference: DetectionBatch = DetectorLoader.load(coco_settings(directory, DetrFamily.D_FINE)).detect_images(images())

@@ -14,9 +14,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="PekingU",
     origin=WorkOrigin(
         authors="Wenyu Lv et al., Baidu",
@@ -27,7 +27,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 RT_DETR_V2_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_v2_r18vd",
         "5650961749fa93567c0d46fc7f43ea4f9e914107",
         (
@@ -49,7 +49,7 @@ RT_DETR_V2_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_v2_r34vd",
         "5d60d8fb5eb2a3ee5575bf200ecbce4e2cfa420c",
         (
@@ -71,7 +71,7 @@ RT_DETR_V2_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_v2_r50vd",
         "282494075698cab9faa1096ae26856890030c817",
         (
@@ -93,7 +93,7 @@ RT_DETR_V2_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_v2_r101vd",
         "2c5dbbd2d4d8c8814827a3b42737ba1afce3cf2a",
         (

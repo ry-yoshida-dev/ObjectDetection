@@ -11,9 +11,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="SenseTime",
     origin=WorkOrigin(
         authors="Xizhou Zhu et al., SenseTime",
@@ -24,7 +24,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 DEFORMABLE_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "deformable-detr",
         "83ecd26945199939cb82806f988debdb71e6f43e",
         (
@@ -46,7 +46,7 @@ DEFORMABLE_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "deformable-detr-with-box-refine",
         "2e9e461623a8fdc296e19666c46c8a4389a3a6fe",
         (
@@ -68,7 +68,7 @@ DEFORMABLE_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "deformable-detr-with-box-refine-two-stage",
         "e74bff70d69f3e825f6cefaf179bfba707f92054",
         (
@@ -90,7 +90,7 @@ DEFORMABLE_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "deformable-detr-single-scale",
         "e880a4ca7bbe47b33d37ed90e2948efbbdad0d44",
         (

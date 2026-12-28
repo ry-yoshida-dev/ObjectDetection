@@ -7,11 +7,11 @@ import pytest
 import torch
 from array_type import Float64Array, Int64Array
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
+from image_tools import ImageSize
 from object_detection_format import Coco80Class
 
 from object_detection import DetectionBatch
-from object_detection.results.tensors import DetectionTensors, PackedDetectionTensors
+from object_detection.results.tensors import PackedDetectionTensors, PaddedDetectionTensors
 
 IMAGE_COUNT: int = 4
 CANDIDATE_COUNT: int = 40
@@ -34,14 +34,14 @@ def keypoints_of(xyxy: torch.Tensor) -> torch.Tensor:
     return torch.cat([corners, corners[..., :1] / 100], dim=-1)
 
 
-def make_candidates(device: str) -> DetectionTensors:
+def make_candidates(device: str) -> PaddedDetectionTensors:
     generator: torch.Generator = torch.Generator().manual_seed(0)
     shape: tuple[int, int] = (IMAGE_COUNT, CANDIDATE_COUNT)
     corners: torch.Tensor = torch.rand(*shape, 2, generator=generator) * 40
     extents: torch.Tensor = torch.rand(*shape, 2, generator=generator) * 30 + 10
     is_valid: torch.Tensor = torch.rand(shape, generator=generator) > 0.3
     is_valid[1] = False
-    return DetectionTensors(
+    return PaddedDetectionTensors(
         boxes=Boxes2D(torch.cat([corners, corners + extents], dim=-1), Box2DFormat.XYXY),
         confidences=torch.rand(shape, generator=generator),
         class_indices=torch.randint(0, 3, shape, generator=generator),
@@ -59,7 +59,7 @@ def assert_aligned(xyxy: torch.Tensor, embeddings: torch.Tensor, keypoints: torc
 
 @pytest.mark.parametrize("device", DEVICES)
 def test_tensors_follow_the_rows(device: str) -> None:
-    candidates: DetectionTensors = make_candidates(device)
+    candidates: PaddedDetectionTensors = make_candidates(device)
     padded_embeddings: torch.Tensor = embeddings_of(candidates.boxes.value)
     padded_keypoints: torch.Tensor = keypoints_of(candidates.boxes.value)
     images: list[int] = [2, 0, 1, 3]
@@ -91,7 +91,7 @@ def test_tensors_follow_the_rows(device: str) -> None:
 
 
 def test_arrays_follow_the_rows() -> None:
-    candidates: DetectionTensors = make_candidates("cpu")
+    candidates: PaddedDetectionTensors = make_candidates("cpu")
     detections: DetectionBatch = candidates.to_batch()
     embeddings: Float64Array = embeddings_of(torch.tensor(detections.xyxy)).numpy()
     keypoints: Float64Array = keypoints_of(torch.tensor(detections.xyxy)).numpy()
@@ -117,7 +117,7 @@ def test_arrays_follow_the_rows() -> None:
 
 @pytest.mark.parametrize("device", DEVICES)
 def test_both_forms_choose_the_same_rows(device: str) -> None:
-    candidates: DetectionTensors = make_candidates(device)
+    candidates: PaddedDetectionTensors = make_candidates(device)
     tensors: PackedDetectionTensors = candidates.pack(candidates.valid_rows())
     batch: DetectionBatch = candidates.to_batch()
     pairs: list[tuple[torch.Tensor, Int64Array]] = [
@@ -137,7 +137,7 @@ def test_both_forms_choose_the_same_rows(device: str) -> None:
 
 
 def test_rows_that_would_misalign_are_rejected() -> None:
-    candidates: DetectionTensors = make_candidates("cpu")
+    candidates: PaddedDetectionTensors = make_candidates("cpu")
     tensors: PackedDetectionTensors = candidates.pack(candidates.valid_rows())
     with pytest.raises(ValueError, match="non-decreasing"):
         tensors.select(torch.tensor([len(tensors) - 1, 0]))

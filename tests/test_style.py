@@ -2,43 +2,12 @@ import numpy as np
 import pytest
 from array_type import Float64Array
 from color import CategoricalPalette, PalettePreset
-from image_size import ImageSize
 
 from object_detection.visualization import (
     DetectionStyle,
     DrawOrder,
     LabelFormat,
-    ReferenceLength,
-    ScaledLength,
 )
-
-WIDTHS: Float64Array = np.array([30.0, 80.0])
-HEIGHTS: Float64Array = np.array([40.0, 60.0])
-
-
-def test_reference_lengths() -> None:
-    size: ImageSize = ImageSize(width=400, height=300)
-    np.testing.assert_allclose(ReferenceLength.IMAGE_DIAGONAL.lengths(size, WIDTHS, HEIGHTS), [500.0, 500.0])
-    np.testing.assert_allclose(ReferenceLength.IMAGE_SHORT_SIDE.lengths(size, WIDTHS, HEIGHTS), [300.0, 300.0])
-    np.testing.assert_allclose(ReferenceLength.IMAGE_LONG_SIDE.lengths(size, WIDTHS, HEIGHTS), [400.0, 400.0])
-    np.testing.assert_allclose(ReferenceLength.BOX_DIAGONAL.lengths(size, WIDTHS, HEIGHTS), [50.0, 100.0])
-    np.testing.assert_allclose(ReferenceLength.BOX_SHORT_SIDE.lengths(size, WIDTHS, HEIGHTS), [30.0, 60.0])
-
-
-def test_scaled_length_scales_with_resolution_and_clamps() -> None:
-    length: ScaledLength = ScaledLength(ratio=0.01, minimum=3, maximum=12)
-    small: ImageSize = ImageSize(width=400, height=300)
-    large: ImageSize = ImageSize(width=800, height=600)
-    assert ScaledLength(ratio=0.01).pixels(small, WIDTHS, HEIGHTS).tolist() == [5, 5]
-    assert ScaledLength(ratio=0.01).pixels(large, WIDTHS * 2, HEIGHTS * 2).tolist() == [10, 10]
-    assert length.pixels(ImageSize(width=40, height=30), WIDTHS, HEIGHTS).tolist() == [3, 3]
-    assert length.pixels(ImageSize(width=4000, height=3000), WIDTHS, HEIGHTS).tolist() == [12, 12]
-    per_box: ScaledLength = ScaledLength(ratio=0.1, reference=ReferenceLength.BOX_SHORT_SIDE)
-    assert per_box.pixels(small, WIDTHS, HEIGHTS).tolist() == [3, 6]
-    with pytest.raises(ValueError, match="maximum"):
-        ScaledLength(ratio=0.01, minimum=5, maximum=4)
-    with pytest.raises(ValueError, match="negative"):
-        ScaledLength(ratio=-0.01)
 
 
 def test_label_format() -> None:

@@ -11,7 +11,7 @@ The implementations `DetectorSettings` chooses from with `backend`: one folder e
 | [backend.py](./backend.py) | `DetectorBackend`, the names of the backends, each with its detector class, imported when chosen. |
 | [detector.py](./detector.py) | `ObjectDetector`, the base of the detector of every backend, which callers use. |
 | [loader.py](./loader.py) | `DetectorLoader`, which loads the detector of `DetectorSettings`. |
-| [model_parameters.py](./model_parameters.py) | `ModelParameters`, the input size, classes and Triton name that `yolox` and `rtmdet` need beside the weights. |
+| [fixed_input_parameters.py](./fixed_input_parameters.py) | `FixedInputParameters`, the input size, classes and Triton name that `yolox` and `rtmdet` need beside the weights. |
 | [exported_model.py](./exported_model.py) | `ExportedModel`, which opens an ONNX file or a Triton model for them. |
 | [weights.py](./weights.py) | `DETECTION_WEIGHTS`, the catalog of the downloadable weights of every backend. |
 | [detr/](./detr/README.md) | DETR and its successors, run by Hugging Face `transformers`. |

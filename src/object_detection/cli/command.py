@@ -9,7 +9,7 @@ from typing import ClassVar, TextIO
 
 from geometry import Box2DFormat
 from hugging_face_account import HubSettings
-from image_container import Extention, HighBitDepth, ImageFormat, ImageIterator
+from image_container import HighBitDepth, ImageExtension, ImageFormat, ImageIterator
 from inference_engine import Device, Precision, RuntimeKind, RuntimeSettings
 from model_downloader import ModelDownloader, WeightsSettings
 from omegaconf import OmegaConf
@@ -44,14 +44,14 @@ class DetectCommand:
     Installed as the ``object-detect`` script.
     """
 
-    IMAGE_EXTENSIONS: ClassVar[tuple[Extention, ...]] = (
-        Extention.JPG,
-        Extention.JPEG,
-        Extention.PNG,
-        Extention.BMP,
-        Extention.WEBP,
-        Extention.GIF,
-        Extention.TIFF,
+    IMAGE_EXTENSIONS: ClassVar[tuple[ImageExtension, ...]] = (
+        ImageExtension.JPG,
+        ImageExtension.JPEG,
+        ImageExtension.PNG,
+        ImageExtension.BMP,
+        ImageExtension.WEBP,
+        ImageExtension.GIF,
+        ImageExtension.TIFF,
     )
 
     @classmethod

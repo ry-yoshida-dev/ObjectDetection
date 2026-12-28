@@ -11,7 +11,7 @@ from ..classes import ClassSet
 
 
 @dataclass(frozen=True, eq=False)
-class ArrayDetections(ABC):
+class DetectionRows(ABC):
     """
     Detections as NumPy arrays with one row per detection: what the detections of a batch and of one image share.
 

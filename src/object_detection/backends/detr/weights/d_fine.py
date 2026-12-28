@@ -13,9 +13,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="ustc-community",
     origin=WorkOrigin(
         authors="Yansong Peng et al., University of Science and Technology of China",
@@ -26,7 +26,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-nano-coco",
         "066438d3d8f0da137a37b38fdf3368fd4afceced",
         (
@@ -48,7 +48,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-small-coco",
         "f79e65b5fbb33ceb9d3ebba042955d7410c608f8",
         (
@@ -70,7 +70,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-medium-coco",
         "4ab9f5e466432f4fcf9a9a023da6aa5ecc9c9829",
         (
@@ -92,7 +92,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-large-coco",
         "aa8f8211545e4cff5adf52ea512f9ac74a9824ec",
         (
@@ -114,7 +114,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-xlarge-coco",
         "ea4f6be7350bbe3c199ec6febc74168346cb5a68",
         (
@@ -136,7 +136,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-small-obj2coco",
         "2b548d12a7623d674bb2aa2bf24022ce090b7736",
         (
@@ -158,7 +158,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-medium-obj2coco",
         "e82849660b18b6eab3fbcc88c9560d844d919ab4",
         (
@@ -180,7 +180,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-xlarge-obj2coco",
         "15f18d917eaddcedf9e3ffb082adcfb97a0b2d4d",
         (
@@ -202,7 +202,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-large-obj2coco-e25",
         "c89de47153e338c07cddc81fc21a776b97cbf75e",
         (
@@ -224,7 +224,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-small-obj365",
         "2f6da2b7f591abc61a55beda9debd67aca3ef4d3",
         (
@@ -246,7 +246,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-medium-obj365",
         "f0fa3695138f3886d0da3f8dd17697e2ee8fc00f",
         (
@@ -268,7 +268,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-large-obj365",
         "2dc2718932a27647f1fa8a287dbfdf67376fa636",
         (
@@ -290,7 +290,7 @@ D_FINE_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dfine-xlarge-obj365",
         "a99923ec2727499f769a82edba864299fceaca48",
         (

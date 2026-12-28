@@ -1,3 +1,4 @@
-from .selection import DetectionSelection
+from .box_restorer import BoxRestorer
+from .selector import DetectionSelector
 
-__all__ = ["DetectionSelection"]
+__all__ = ["BoxRestorer", "DetectionSelector"]

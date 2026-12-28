@@ -6,15 +6,15 @@ import torch
 from array_type import Int64Array
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
-from inference_engine import HostDownload, HostUpload, TensorRowGroups
+from image_tools import ImageSize
+from inference_engine import HostDownloader, HostUploader, TensorRowGroups
 
 from ..arrays import DetectionBatch
-from ..tensor import TensorDetections
+from ..tensor import DetectionTensors
 
 
 @dataclass(frozen=True, eq=False)
-class PackedDetectionTensors(TensorDetections):
+class PackedDetectionTensors(DetectionTensors):
     """
     Detections of many images on the device, one row each, for a second stage that works on every detection, such as a
     pose model on the crop of each person.
@@ -97,7 +97,7 @@ class PackedDetectionTensors(TensorDetections):
         KeyError
             If a name matches no class of the class set.
         """
-        kept: torch.Tensor = HostUpload.tensor(self.class_set.indices_of(class_names), torch.int64, self.device)
+        kept: torch.Tensor = HostUploader.tensor(self.class_set.indices_of(class_names), torch.int64, self.device)
         return torch.isin(self.class_indices, kept).nonzero().squeeze(1)
 
     def rows_by_confidence(self) -> torch.Tensor:
@@ -137,7 +137,7 @@ class PackedDetectionTensors(TensorDetections):
             If ``iou_threshold`` is outside ``[0, 1]``.
         """
         rows: Int64Array = self.to_batch().rows_after_suppression(iou_threshold, is_class_agnostic=is_class_agnostic)
-        return HostUpload.tensor(rows, torch.int64, self.device)
+        return HostUploader.tensor(rows, torch.int64, self.device)
 
     def select(self, rows: torch.Tensor) -> "PackedDetectionTensors":
         """
@@ -192,7 +192,7 @@ class PackedDetectionTensors(TensorDetections):
         image_count: int = len(self.image_sizes)
         if any(not 0 <= image < image_count for image in images):
             raise IndexError(f"image indices must be in [0, {image_count}). got {list(images)}")
-        rows, row_groups = self.row_groups.select_groups(HostUpload.tensor(images, torch.int64, self.device))
+        rows, row_groups = self.row_groups.select_groups(HostUploader.tensor(images, torch.int64, self.device))
         return rows, self._with_rows(rows, row_groups, tuple(self.image_sizes[image] for image in images))
 
     def roi_boxes(self) -> torch.Tensor:
@@ -216,7 +216,7 @@ class PackedDetectionTensors(TensorDetections):
         DetectionBatch
             The same rows as NumPy arrays.
         """
-        boxes, confidences, class_indices, offsets = HostDownload.tensors(
+        boxes, confidences, class_indices, offsets = HostDownloader.tensors(
             [self.boxes.value, self.confidences, self.class_indices, self.row_groups.offsets]
         )
         return DetectionBatch(

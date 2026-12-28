@@ -7,7 +7,7 @@ detector:
     triton_model_name: null
     nms_iou_threshold: 0.45
     is_nms_class_agnostic: true
-    input_normalization: raw_bgr
+    pixel_format: raw_bgr
     architecture: null
   weights:
     name: yolox-x

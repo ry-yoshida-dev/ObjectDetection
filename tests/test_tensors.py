@@ -4,18 +4,18 @@ import numpy as np
 import pytest
 import torch
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
+from image_tools import ImageSize
 from inference_engine import TensorRowGroups
 from object_detection_format import Coco80Class, Objects365Class
 
 from object_detection import DetectionBatch
-from object_detection.results.tensors import DetectionTensors, PackedDetectionTensors
+from object_detection.results.tensors import PackedDetectionTensors, PaddedDetectionTensors
 
 SIZES: tuple[ImageSize, ...] = (ImageSize(width=100, height=50), ImageSize(width=40, height=80))
 
 
-def make_tensors() -> DetectionTensors:
-    return DetectionTensors(
+def make_tensors() -> PaddedDetectionTensors:
+    return PaddedDetectionTensors(
         boxes=Boxes2D(
             torch.tensor(
                 [
@@ -33,7 +33,7 @@ def make_tensors() -> DetectionTensors:
     )
 
 
-def pack(tensors: DetectionTensors) -> PackedDetectionTensors:
+def pack(tensors: PaddedDetectionTensors) -> PackedDetectionTensors:
     return tensors.pack(tensors.valid_rows())
 
 
@@ -49,18 +49,18 @@ def test_results_hold_the_valid_rows_of_every_image() -> None:
 
 
 def test_results_keep_the_format_of_the_tensors() -> None:
-    tensors: DetectionTensors = make_tensors()
+    tensors: PaddedDetectionTensors = make_tensors()
     expected: DetectionBatch = tensors.to_batch()
-    xywh: DetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.XYWH))
+    xywh: PaddedDetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.XYWH))
     assert xywh.to_batch().boxes.box_format is Box2DFormat.XYWH
     np.testing.assert_allclose(xywh.to_batch().xyxy, expected.xyxy)
-    centers: DetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.CXCYWH))
+    centers: PaddedDetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.CXCYWH))
     assert centers.to_batch().boxes.box_format is Box2DFormat.UVWH
     np.testing.assert_allclose(centers.to_batch().xyxy, expected.xyxy)
 
 
 def test_batch_packs_the_valid_rows_in_one_transfer() -> None:
-    tensors: DetectionTensors = make_tensors()
+    tensors: PaddedDetectionTensors = make_tensors()
     batch: DetectionBatch = tensors.to_batch()
     assert batch.row_groups.offsets.tolist() == [0, 2, 3]
     assert batch.image_indices.tolist() == [0, 0, 1]
@@ -72,22 +72,24 @@ def test_batch_packs_the_valid_rows_in_one_transfer() -> None:
 
 def test_packed_detections_get_the_same_number_of_rows_per_image() -> None:
     packed: PackedDetectionTensors = pack(make_tensors())
-    padded: DetectionTensors = DetectionTensors.from_packed(packed, 3)
+    padded: PaddedDetectionTensors = PaddedDetectionTensors.from_packed(packed, 3)
     assert padded.is_valid.tolist() == [[True, True, False], [True, False, False]]
     np.testing.assert_array_equal(padded.to_batch().xyxy, packed.to_batch().xyxy)
     np.testing.assert_array_equal(padded.to_batch().confidences, packed.to_batch().confidences)
     assert padded.class_indices.tolist() == [[0, 2, 0], [3, 0, 0]]
-    shortened: DetectionTensors = DetectionTensors.from_packed(packed, 1)
+    shortened: PaddedDetectionTensors = PaddedDetectionTensors.from_packed(packed, 1)
     assert shortened.is_valid.tolist() == [[True], [True]]
     np.testing.assert_allclose(shortened.confidences.numpy(), [[0.9], [0.7]])
-    nothing: DetectionTensors = DetectionTensors.from_packed(packed.select(torch.zeros(0, dtype=torch.int64)), 2)
+    nothing: PaddedDetectionTensors = PaddedDetectionTensors.from_packed(
+        packed.select(torch.zeros(0, dtype=torch.int64)), 2
+    )
     assert nothing.boxes.value.shape == (2, 2, 4) and not nothing.is_valid.any()
     with pytest.raises(ValueError, match="rows_per_image"):
-        DetectionTensors.from_packed(packed, 0)
+        PaddedDetectionTensors.from_packed(packed, 0)
 
 
 def test_batch_of_images_without_detections() -> None:
-    tensors: DetectionTensors = dataclasses.replace(make_tensors(), is_valid=torch.zeros(2, 3, dtype=torch.bool))
+    tensors: PaddedDetectionTensors = dataclasses.replace(make_tensors(), is_valid=torch.zeros(2, 3, dtype=torch.bool))
     batch: DetectionBatch = tensors.to_batch()
     assert batch.row_groups.offsets.tolist() == [0, 0, 0]
     assert [len(result) for result in batch] == [0, 0]
@@ -106,34 +108,34 @@ def test_packed_rows_feed_roi_align() -> None:
 
 
 def test_images_are_selected_and_joined() -> None:
-    tensors: DetectionTensors = make_tensors()
+    tensors: PaddedDetectionTensors = make_tensors()
     assert tensors.select_images([0, 1]) is tensors
-    swapped: DetectionTensors = tensors.select_images([1, 0])
+    swapped: PaddedDetectionTensors = tensors.select_images([1, 0])
     assert swapped.image_sizes == (SIZES[1], SIZES[0])
     assert torch.equal(swapped.confidences[0], tensors.confidences[1])
-    joined: DetectionTensors = DetectionTensors.concatenate([tensors, swapped])
+    joined: PaddedDetectionTensors = PaddedDetectionTensors.concatenate([tensors, swapped])
     assert len(joined) == 4
-    assert DetectionTensors.concatenate([tensors]) is tensors
+    assert PaddedDetectionTensors.concatenate([tensors]) is tensors
     with pytest.raises(IndexError):
         tensors.select_images([2])
     with pytest.raises(ValueError, match="at least one"):
-        DetectionTensors.concatenate([])
+        PaddedDetectionTensors.concatenate([])
     with pytest.raises(ValueError, match="share"):
-        DetectionTensors.concatenate([tensors, dataclasses.replace(tensors, class_set=Objects365Class)])
-    xywh: DetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.XYWH))
-    converted: DetectionTensors = DetectionTensors.concatenate([tensors, xywh])
+        PaddedDetectionTensors.concatenate([tensors, dataclasses.replace(tensors, class_set=Objects365Class)])
+    xywh: PaddedDetectionTensors = dataclasses.replace(tensors, boxes=tensors.boxes.with_format(Box2DFormat.XYWH))
+    converted: PaddedDetectionTensors = PaddedDetectionTensors.concatenate([tensors, xywh])
     assert converted.boxes.box_format is Box2DFormat.XYXY
     np.testing.assert_allclose(converted.boxes.value[2:], tensors.boxes.value)
 
 
 def test_moving_to_the_device_it_is_on_copies_nothing() -> None:
-    tensors: DetectionTensors = make_tensors()
+    tensors: PaddedDetectionTensors = make_tensors()
     assert tensors.device == torch.device("cpu")
     assert tensors.to("cpu") is tensors
 
 
 def test_shapes_dtypes_and_sizes_are_validated() -> None:
-    tensors: DetectionTensors = make_tensors()
+    tensors: PaddedDetectionTensors = make_tensors()
     with pytest.raises(ValueError, match="boxes"):
         dataclasses.replace(tensors, boxes=Boxes2D(torch.zeros(2, 3, 5), Box2DFormat.XYXY))
     with pytest.raises(ValueError, match="floating-point"):
@@ -155,8 +157,8 @@ def test_shapes_dtypes_and_sizes_are_validated() -> None:
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
 def test_results_round_trip_through_cuda() -> None:
-    tensors: DetectionTensors = make_tensors()
-    on_gpu: DetectionTensors = tensors.to("cuda")
+    tensors: PaddedDetectionTensors = make_tensors()
+    on_gpu: PaddedDetectionTensors = tensors.to("cuda")
     assert on_gpu.device.type == "cuda"
     assert pack(on_gpu).device.type == "cuda"
     for result, expected in zip(on_gpu.to_batch(), tensors.to_batch(), strict=True):
@@ -167,13 +169,13 @@ def test_results_round_trip_through_cuda() -> None:
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float16])
 def test_batches_come_back_unchanged_from_mps(dtype: torch.dtype) -> None:
-    tensors: DetectionTensors = make_tensors()
+    tensors: PaddedDetectionTensors = make_tensors()
     tensors = dataclasses.replace(
         tensors,
         boxes=Boxes2D((tensors.boxes.value / 3).to(dtype), tensors.boxes.box_format),
         confidences=tensors.confidences.to(dtype),
     )
-    on_gpu: DetectionTensors = tensors.to("mps")
+    on_gpu: PaddedDetectionTensors = tensors.to("mps")
     assert pack(on_gpu).device.type == "mps"
     expected: DetectionBatch = tensors.to_batch()
     for batch in (on_gpu.to_batch(), pack(on_gpu).to_batch()):

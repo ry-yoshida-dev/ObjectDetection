@@ -1,14 +1,13 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from color import CategoricalPalette, PalettePreset, ReadableTextColor
+from color import CategoricalPalette, PalettePreset, TextColorChooser
 from color.container import Hex
-from image_drawing import BoxLabelPlacement, StrokeAlignment
+from image_drawing import BoxLabelPlacement, ScaledLength, StrokeAlignment
 
 from .color_mode import ColorMode
 from .draw_order import DrawOrder
 from .label_format import LabelFormat
-from .scaled_length import ScaledLength
 
 
 @dataclass(frozen=True)
@@ -24,13 +23,13 @@ class DetectionStyle:
 
     Attributes
     ----------
-    line_width : ScaledLength
+    line_width : image_drawing.ScaledLength
         Width of the box outlines; 0 pixels draws none.
-    font_size : ScaledLength
+    font_size : image_drawing.ScaledLength
         Font size (em height) of the labels.
-    horizontal_padding : ScaledLength
+    horizontal_padding : image_drawing.ScaledLength
         Space between the text and the left and right plate edges.
-    vertical_padding : ScaledLength
+    vertical_padding : image_drawing.ScaledLength
         Space between the text and the top and bottom plate edges.
     stroke_alignment : StrokeAlignment
         Side of the box edges the outline is drawn on; ``INSIDE`` keeps outlines of boxes touching the image border
@@ -43,7 +42,7 @@ class DetectionStyle:
         Color of every detection in the ``SINGLE`` mode.
     label_format : LabelFormat
         Parts of the label text.
-    text_color : color.ReadableTextColor
+    text_color : color.TextColorChooser
         Dark and light text colors, chosen per plate by contrast.
     label_placement : image_drawing.BoxLabelPlacement
         Positions around each outline the label may take, ranked by preference, and how labels avoid each other;
@@ -80,7 +79,7 @@ class DetectionStyle:
     palette: CategoricalPalette = field(default_factory=lambda: CategoricalPalette.from_preset(PalettePreset.VIVID))
     single_color: Hex = Hex(value="#00c2ff")
     label_format: LabelFormat = LabelFormat()
-    text_color: ReadableTextColor = ReadableTextColor()
+    text_color: TextColorChooser = TextColorChooser()
     label_placement: BoxLabelPlacement = BoxLabelPlacement()
     font_path: str | None = None
     font_index: int = 0

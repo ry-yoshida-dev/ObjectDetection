@@ -11,9 +11,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="AnnaZhang",
     origin=WorkOrigin(
         authors="Qiang Chen et al., Baidu",
@@ -24,7 +24,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_tiny_60e_coco",
         "4b636b514dcf623f6eafc9e1ab63b8ad5c513925",
         (
@@ -46,7 +46,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_small_60e_coco",
         "deebf67dc6e174fe3f4c83d7d5f9ea7eaa651197",
         (
@@ -68,7 +68,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_medium_60e_coco",
         "f7e65ca24c5bdc13acdb230e3fb89cdb5bb363b8",
         (
@@ -90,7 +90,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_large_60e_coco",
         "1a96e2659a637027892e987104556b8a7ec7aac9",
         (
@@ -112,7 +112,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_xlarge_60e_coco",
         "773f350103149fcc58ea5a0d944b469484e12470",
         (
@@ -134,7 +134,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_tiny_30e_objects365",
         "dd682f7b76fe5d200d1337b13c33c40a9dddbba2",
         (
@@ -156,7 +156,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365,),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_small_30e_objects365",
         "df0f799eaff56fa1792196cdf4f99ce6f3d4ed5a",
         (
@@ -178,7 +178,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365,),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_medium_30e_objects365",
         "2202eb234336150d1266d36ae70ac50c7e1fabd4",
         (
@@ -200,7 +200,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365,),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_large_30e_objects365",
         "0ddf6ccdc5889c02f1de7954fd35fcb2d0007d39",
         (
@@ -222,7 +222,7 @@ LW_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.OBJECTS365,),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "lwdetr_xlarge_30e_objects365",
         "3a2d3e28e4b56d638cd0bef320f644fa9b56ab44",
         (

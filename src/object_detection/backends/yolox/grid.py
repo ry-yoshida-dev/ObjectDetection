@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 import torch
-from image_size import ImageSize
+from image_tools import ImageSize
 
 
 @dataclass(frozen=True)

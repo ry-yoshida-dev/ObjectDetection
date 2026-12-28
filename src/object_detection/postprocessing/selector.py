@@ -3,14 +3,14 @@ from dataclasses import dataclass, replace
 import torch
 from array_type import Int64Array
 from geometry import Boxes2D
-from inference_engine import HostUpload
+from inference_engine import HostUploader
 
-from ..results.tensors import DetectionTensors, PackedDetectionTensors
+from ..results.tensors import PackedDetectionTensors, PaddedDetectionTensors
 from ..settings.post_processing import PostProcessing
 
 
 @dataclass(frozen=True, kw_only=True)
-class DetectionSelection:
+class DetectionSelector:
     """
     Chooses the detections among the boxes a network predicts.
 
@@ -37,15 +37,15 @@ class DetectionSelection:
         if self.nms_iou_threshold is not None and not 0.0 <= self.nms_iou_threshold <= 1.0:
             raise ValueError(f"nms_iou_threshold must be in [0, 1]. got {self.nms_iou_threshold}")
 
-    def apply(
-        self, candidates: DetectionTensors, post_processing: PostProcessing, class_indices: Int64Array | None
-    ) -> DetectionTensors:
+    def select(
+        self, candidates: PaddedDetectionTensors, post_processing: PostProcessing, class_indices: Int64Array | None
+    ) -> PaddedDetectionTensors:
         """
         Keep the best candidates of each image. The host waits for their number, and once more to suppress.
 
         Parameters
         ----------
-        candidates : DetectionTensors
+        candidates : PaddedDetectionTensors
             Boxes in image pixels, in any order; those marked invalid are left out.
         post_processing : PostProcessing
             Confidence threshold and number of detections.
@@ -54,7 +54,7 @@ class DetectionSelection:
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             ``post_processing.max_detections`` rows per image by descending confidence, clipped to the image.
         """
         device: torch.device = candidates.device
@@ -64,16 +64,16 @@ class DetectionSelection:
             & candidates.boxes.is_valid()
         )
         if class_indices is not None:
-            is_kept &= torch.isin(candidates.class_indices, HostUpload.tensor(class_indices, torch.int64, device))
-        kept: DetectionTensors = replace(candidates, is_valid=is_kept)
+            is_kept &= torch.isin(candidates.class_indices, HostUploader.tensor(class_indices, torch.int64, device))
+        kept: PaddedDetectionTensors = replace(candidates, is_valid=is_kept)
         detections: PackedDetectionTensors = kept.pack(kept.valid_rows())
         if self.nms_iou_threshold is not None:
             detections = detections.select(
                 detections.rows_after_suppression(self.nms_iou_threshold, is_class_agnostic=self.is_nms_class_agnostic)
             )
         ranked: PackedDetectionTensors = detections.select(detections.rows_by_confidence())
-        best: DetectionTensors = DetectionTensors.from_packed(ranked, post_processing.max_detections)
-        sides: torch.Tensor = HostUpload.tensor(
+        best: PaddedDetectionTensors = PaddedDetectionTensors.from_packed(ranked, post_processing.max_detections)
+        sides: torch.Tensor = HostUploader.tensor(
             [[size.width, size.height] for size in best.image_sizes], torch.float32, device
         )
         clipped: Boxes2D[torch.Tensor] = best.boxes.clipped(sides[:, :1], sides[:, 1:])

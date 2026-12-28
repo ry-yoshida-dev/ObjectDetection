@@ -10,11 +10,13 @@ from image_drawing import (
     LabelOverlapAvoidance,
     LabelPositionRanks,
     OpenCVDrawer,
+    ReferenceLength,
+    ScaledLength,
     StrokeAlignment,
 )
 from omegaconf import OmegaConf
 
-from object_detection import ColorMode, DetectionStyle, ReferenceLength, ScaledLength, VisualizerConfig
+from object_detection import ColorMode, DetectionStyle, VisualizerConfig
 
 
 def test_default_section_builds_the_default_style() -> None:

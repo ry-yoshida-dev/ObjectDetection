@@ -15,9 +15,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="PekingU",
     origin=WorkOrigin(
         authors="Yian Zhao et al., Baidu",
@@ -28,7 +28,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_r18vd",
         "ac77a11ff0170a41b771c03264987f8ce2b0d753",
         (
@@ -50,7 +50,7 @@ RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_r34vd",
         "826c5207a5d14863c6dbfe2722a8f7971ac615f5",
         (
@@ -72,7 +72,7 @@ RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_r50vd",
         "df939e661d8c52e80608d1ec566561aabd25a4e7",
         (
@@ -94,7 +94,7 @@ RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_r101vd",
         "666b771116612e6e54adfdcb31a1b326f7595fbf",
         (
@@ -116,7 +116,7 @@ RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_r18vd_coco_o365",
         "386c43855d01bcd966e548f3296fbd2cd2a2a40b",
         (
@@ -138,7 +138,7 @@ RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_r50vd_coco_o365",
         "457857cec8ac28ddede40ecee9eed2beca321af8",
         (
@@ -160,7 +160,7 @@ RT_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.IMAGENET_21K, DatasetTerms.OBJECTS365, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "rtdetr_r101vd_coco_o365",
         "ff44b69152a72cc752677665fb4539507d56a99d",
         (

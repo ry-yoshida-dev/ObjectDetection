@@ -4,7 +4,7 @@ import torch
 from array_type import Float64Array, Int64Array
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
+from image_tools import ImageSize
 from object_detection_format import Coco80Class, Objects365Class
 from torchvision.ops import batched_nms
 

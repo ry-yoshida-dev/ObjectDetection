@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from .backends.detector import ObjectDetector
     from .backends.loader import DetectorLoader
     from .export import DetectorExporter
-    from .results.tensors import DetectionTensors, PackedDetectionTensors
+    from .results.tensors import PackedDetectionTensors, PaddedDetectionTensors
     from .settings.config_file import DetectionConfig
     from .settings.detector import DetectorSettings
     from .settings.presets import DETECTOR_PRESETS
@@ -30,8 +30,6 @@ if TYPE_CHECKING:
         DetectionVisualizer,
         DrawOrder,
         LabelFormat,
-        ReferenceLength,
-        ScaledLength,
         VisualizerConfig,
     )
 
@@ -42,15 +40,13 @@ _LAZY_MODULES: dict[str, str] = {
     "ObjectDetector": f"{__name__}.backends.detector",
     "DETECTOR_PRESETS": f"{__name__}.settings.presets",
     "DetectorSettings": f"{__name__}.settings.detector",
-    "DetectionTensors": f"{__name__}.results.tensors",
+    "PaddedDetectionTensors": f"{__name__}.results.tensors",
     "PackedDetectionTensors": f"{__name__}.results.tensors",
     "ColorMode": f"{__name__}.visualization",
     "DetectionStyle": f"{__name__}.visualization",
     "DetectionVisualizer": f"{__name__}.visualization",
     "DrawOrder": f"{__name__}.visualization",
     "LabelFormat": f"{__name__}.visualization",
-    "ReferenceLength": f"{__name__}.visualization",
-    "ScaledLength": f"{__name__}.visualization",
     "VisualizerConfig": f"{__name__}.visualization",
 }
 
@@ -74,7 +70,6 @@ __all__ = [
     "DetectionConfig",
     "DetectionResult",
     "DetectionStyle",
-    "DetectionTensors",
     "DetectionVisualizer",
     "DetectorBackend",
     "DetectorExporter",
@@ -84,8 +79,7 @@ __all__ = [
     "LabelFormat",
     "ObjectDetector",
     "PackedDetectionTensors",
+    "PaddedDetectionTensors",
     "PostProcessing",
-    "ReferenceLength",
-    "ScaledLength",
     "VisualizerConfig",
 ]

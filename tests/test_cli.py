@@ -9,7 +9,7 @@ import torch
 from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
 from hugging_face_account import HubSettings
-from image_size import ImageSize
+from image_tools import ImageSize
 from inference_engine import RuntimeKind
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import ModelDownloader, WeightsSettings
@@ -19,7 +19,7 @@ from PIL import Image
 from object_detection import DatasetClassSet, DetectorLoader, DetectorSettings, ObjectDetector, PostProcessing
 from object_detection.backends.yolox.parameters import YoloxParameters
 from object_detection.cli import DetectCommand
-from object_detection.results.tensors import DetectionTensors
+from object_detection.results.tensors import PaddedDetectionTensors
 
 
 class StubDetector(ObjectDetector):
@@ -41,14 +41,14 @@ class StubDetector(ObjectDetector):
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionTensors:
+    ) -> PaddedDetectionTensors:
         rows: list[tuple[list[float], float, int]] = [
             ([left * size.width, top * size.height, right * size.width, bottom * size.height], confidence, class_index)
             for size in image_sizes
             for (left, top, right, bottom), confidence, class_index in self.rows
         ]
         shape: tuple[int, int] = (len(images), len(self.rows))
-        return DetectionTensors(
+        return PaddedDetectionTensors(
             boxes=Boxes2D(torch.tensor([box for box, _, _ in rows]).reshape(*shape, 4), Box2DFormat.XYXY),
             confidences=torch.tensor([confidence for _, confidence, _ in rows]).reshape(shape),
             class_indices=torch.tensor([class_index for _, _, class_index in rows]).reshape(shape),

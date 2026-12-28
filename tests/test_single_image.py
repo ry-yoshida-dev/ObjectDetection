@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from array_type import Float64Array
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
+from image_tools import ImageSize
 from object_detection_format import Coco80Class, Coco90Class
 
 from object_detection import Detection, DetectionBatch, DetectionResult

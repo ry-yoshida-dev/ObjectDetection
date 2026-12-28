@@ -8,9 +8,9 @@ What detectors return, in two forms: NumPy arrays on the host for applications, 
 
 | Component | Description |
 | --------- | ----------- |
-| [array.py](./array.py) | `ArrayDetections`, the fields and operations all NumPy results share. |
+| [array.py](./array.py) | `DetectionRows`, the fields and operations all NumPy results share. |
 | [arrays/](./arrays/README.md) | Detections as NumPy arrays, returned by `detect` and `detect_images`. |
-| [tensor.py](./tensor.py) | `TensorDetections`, the fields all tensor results share. |
+| [tensor.py](./tensor.py) | `DetectionTensors`, the fields all tensor results share. |
 | [tensors/](./tensors/README.md) | Detections as torch tensors, returned by `detect_tensors`. |
 | [detection.py](./detection.py) | `Detection`, one object, for code that handles objects one by one. |
 

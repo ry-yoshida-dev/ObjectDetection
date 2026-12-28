@@ -1,20 +1,25 @@
+from __future__ import annotations
+
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
-from typing import Self, overload, override
+from typing import TYPE_CHECKING, Self, overload, override
 
 import numpy as np
 from array_type import Float64Array, Int64Array
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
 
 from ...classes import ClassSet
-from ..array import ArrayDetections
+from ..array import DetectionRows
 from .single_image import DetectionResult
+
+if TYPE_CHECKING:
+    # image_tools loads PyTorch, which these results do without.
+    from image_tools import ImageSize
 
 
 @dataclass(frozen=True, eq=False)
-class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
+class DetectionBatch(DetectionRows, Sequence[DetectionResult]):
     """
     Detections of many images in one array per field, the main output of a detector on the host.
 
@@ -52,7 +57,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
     @classmethod
     def empty(
         cls, class_set: ClassSet, image_sizes: tuple[ImageSize, ...], box_format: Box2DFormat = Box2DFormat.XYXY
-    ) -> "DetectionBatch":
+    ) -> DetectionBatch:
         """
         Build a batch of images without detections.
 
@@ -80,7 +85,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
         )
 
     @classmethod
-    def from_results(cls, results: Sequence[DetectionResult]) -> "DetectionBatch":
+    def from_results(cls, results: Sequence[DetectionResult]) -> DetectionBatch:
         """
         Pack the results of single images into one batch.
 
@@ -103,7 +108,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
         return cls._joined(results, RowGroups.from_counts(counts), tuple(result.image_size for result in results))
 
     @classmethod
-    def concatenate(cls, parts: Sequence["DetectionBatch"]) -> "DetectionBatch":
+    def concatenate(cls, parts: Sequence[DetectionBatch]) -> DetectionBatch:
         """
         Join several batches into one, in order, e.g. the mini-batches of one call.
 
@@ -148,10 +153,10 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
     def __getitem__(self, index: int) -> DetectionResult: ...
 
     @overload
-    def __getitem__(self, index: slice) -> "DetectionBatch": ...
+    def __getitem__(self, index: slice) -> DetectionBatch: ...
 
     @override
-    def __getitem__(self, index: int | slice) -> "DetectionResult | DetectionBatch":
+    def __getitem__(self, index: int | slice) -> DetectionResult | DetectionBatch:
         """
         Give the result of one image, or the batch of a range of images.
 
@@ -188,7 +193,7 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
         for position in range(len(self)):
             yield self[position]
 
-    def select_images(self, images: Sequence[int] | Int64Array) -> tuple[Int64Array, "DetectionBatch"]:
+    def select_images(self, images: Sequence[int] | Int64Array) -> tuple[Int64Array, DetectionBatch]:
         """
         Keep some images with all their detections, in the given order.
 
@@ -239,8 +244,8 @@ class DetectionBatch(ArrayDetections, Sequence[DetectionResult]):
 
     @classmethod
     def _joined(
-        cls, parts: Sequence[ArrayDetections], row_groups: RowGroups, image_sizes: tuple[ImageSize, ...]
-    ) -> "DetectionBatch":
+        cls, parts: Sequence[DetectionRows], row_groups: RowGroups, image_sizes: tuple[ImageSize, ...]
+    ) -> DetectionBatch:
         if not parts:
             raise ValueError("at least one result is required.")
         class_set: ClassSet = parts[0].class_set

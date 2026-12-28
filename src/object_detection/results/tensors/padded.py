@@ -6,16 +6,16 @@ import torch
 from array_type import BoolArray
 from array_utility import RowGroups
 from geometry import Boxes2D
-from image_size import ImageSize
-from inference_engine import HostDownload, HostUpload, TensorRowGroups
+from image_tools import ImageSize
+from inference_engine import HostDownloader, HostUploader, TensorRowGroups
 
 from ..arrays import DetectionBatch
-from ..tensor import TensorDetections
+from ..tensor import DetectionTensors
 from .packed import PackedDetectionTensors
 
 
 @dataclass(frozen=True, eq=False)
-class DetectionTensors(TensorDetections):
+class PaddedDetectionTensors(DetectionTensors):
     """
     Ranked candidates of every image on the device, the output of ``ObjectDetector.detect_tensors`` for GPU pipelines.
 
@@ -48,7 +48,7 @@ class DetectionTensors(TensorDetections):
             raise ValueError(f"expected {self.is_valid.shape[0]} image sizes. got {len(self.image_sizes)}")
 
     @classmethod
-    def from_packed(cls, detections: PackedDetectionTensors, rows_per_image: int) -> "DetectionTensors":
+    def from_packed(cls, detections: PackedDetectionTensors, rows_per_image: int) -> "PaddedDetectionTensors":
         """
         Give every image the same number of rows, without the host waiting.
 
@@ -61,7 +61,7 @@ class DetectionTensors(TensorDetections):
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             Tensors of shape (B, ``rows_per_image``).
 
         Raises
@@ -92,19 +92,19 @@ class DetectionTensors(TensorDetections):
         )
 
     @classmethod
-    def concatenate(cls, parts: Sequence["DetectionTensors"]) -> "DetectionTensors":
+    def concatenate(cls, parts: Sequence["PaddedDetectionTensors"]) -> "PaddedDetectionTensors":
         """
         Join the detections of several batches into one, in order, without the host waiting.
 
         Parameters
         ----------
-        parts : Sequence[DetectionTensors]
+        parts : Sequence[PaddedDetectionTensors]
             Batches with the same number of rows per image, class set and device; boxes in another format than the
             first part's are converted to it.
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             The only part itself, or the parts joined along the image axis.
 
         Raises
@@ -114,7 +114,7 @@ class DetectionTensors(TensorDetections):
         """
         if not parts:
             raise ValueError("parts must contain at least one batch.")
-        first: DetectionTensors = parts[0]
+        first: PaddedDetectionTensors = parts[0]
         if len(parts) == 1:
             return first
         for part in parts[1:]:
@@ -136,7 +136,7 @@ class DetectionTensors(TensorDetections):
     def __len__(self) -> int:
         return len(self.image_sizes)
 
-    def to(self, device: torch.device | str) -> "DetectionTensors":
+    def to(self, device: torch.device | str) -> "PaddedDetectionTensors":
         """
         Move the detections to another device; only a move to the CPU makes the host wait.
 
@@ -147,7 +147,7 @@ class DetectionTensors(TensorDetections):
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             This instance when already on ``device``, else a copy there.
         """
         target: torch.device = torch.device(device)
@@ -155,13 +155,13 @@ class DetectionTensors(TensorDetections):
             return self
         return replace(
             self,
-            boxes=Boxes2D(HostUpload.move(self.boxes.value, target), self.boxes.box_format),
-            confidences=HostUpload.move(self.confidences, target),
-            class_indices=HostUpload.move(self.class_indices, target),
-            is_valid=HostUpload.move(self.is_valid, target),
+            boxes=Boxes2D(HostUploader.move(self.boxes.value, target), self.boxes.box_format),
+            confidences=HostUploader.move(self.confidences, target),
+            class_indices=HostUploader.move(self.class_indices, target),
+            is_valid=HostUploader.move(self.is_valid, target),
         )
 
-    def select_images(self, images: Sequence[int]) -> "DetectionTensors":
+    def select_images(self, images: Sequence[int]) -> "PaddedDetectionTensors":
         """
         Keep the candidates of some images, in the given order, without the host waiting.
 
@@ -172,7 +172,7 @@ class DetectionTensors(TensorDetections):
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             This instance when ``images`` lists every image in order, else the selected images.
 
         Raises
@@ -184,7 +184,7 @@ class DetectionTensors(TensorDetections):
             raise IndexError(f"image indices must be in [0, {len(self)}). got {list(images)}")
         if list(images) == list(range(len(self))):
             return self
-        positions: torch.Tensor = HostUpload.tensor(images, torch.int64, self.device)
+        positions: torch.Tensor = HostUploader.tensor(images, torch.int64, self.device)
         image_sizes: tuple[ImageSize, ...] = tuple(self.image_sizes[image] for image in images)
         return replace(
             self,
@@ -241,7 +241,7 @@ class DetectionTensors(TensorDetections):
         DetectionBatch
             Detections of every image, in the order of ``valid_rows``.
         """
-        boxes, confidences, class_indices, is_valid = HostDownload.tensors(
+        boxes, confidences, class_indices, is_valid = HostDownloader.tensors(
             [self.boxes.value, self.confidences, self.class_indices, self.is_valid]
         )
         is_kept: BoolArray = is_valid.numpy()

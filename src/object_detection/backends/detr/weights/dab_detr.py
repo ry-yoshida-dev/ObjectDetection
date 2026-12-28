@@ -11,9 +11,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="IDEA-Research",
     origin=WorkOrigin(
         authors="Shilong Liu et al., IDEA Research",
@@ -24,7 +24,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 DAB_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "dab-detr-resnet-50",
         "d8e2856ee1f7a28088f0b8069ceebf2a44cb5042",
         (

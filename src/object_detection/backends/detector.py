@@ -6,13 +6,13 @@ from itertools import batched
 import torch
 from array_type import Int64Array
 from image_container import HighBitDepth, ImageInput, PILImageContainer
-from image_size import ImageSize
+from image_tools import ImageSize
 from license_kit import LicenseExpression
 from PIL import Image
 
 from ..classes import ClassSet
 from ..results.arrays import DetectionBatch, DetectionResult
-from ..results.tensors import DetectionTensors
+from ..results.tensors import PaddedDetectionTensors
 from ..settings.detector import DetectorSettings
 from ..settings.post_processing import PostProcessing
 
@@ -28,8 +28,8 @@ class ObjectDetector(ABC):
 
     ``detect_images`` returns one NumPy ``DetectionBatch`` on the host, packed so that later steps (filtering,
     suppression, crops for a second stage, writing) run once over every image; ``detect_tensors`` takes image tensors
-    and keeps the detections on the device as ``DetectionTensors``, for pipelines whose next stage runs on the same
-    GPU.
+    and keeps the detections on the device as ``PaddedDetectionTensors``, for pipelines whose next stage runs on the
+    same GPU.
 
     Attributes
     ----------
@@ -73,7 +73,7 @@ class ObjectDetector(ABC):
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionTensors:
+    ) -> PaddedDetectionTensors:
         """
         Detect objects in at most ``batch_size`` images, leaving the detections on the device of the model outputs.
 
@@ -90,7 +90,7 @@ class ObjectDetector(ABC):
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             Detections of every image, in input order, the valid rows of each by descending confidence.
         """
 
@@ -205,7 +205,7 @@ class ObjectDetector(ABC):
 
     def detect_tensors(
         self, images: torch.Tensor | Sequence[torch.Tensor], post_processing: PostProcessing | None = None
-    ) -> DetectionTensors:
+    ) -> PaddedDetectionTensors:
         """
         Detect objects in image tensors, keeping images and detections on the device, e.g. video frames decoded on
         the GPU whose people are cropped for a pose model next.
@@ -224,7 +224,7 @@ class ObjectDetector(ABC):
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             Detections of every image, in input order, on the device the model returned its outputs on: the runtime
             device for PyTorch.
 
@@ -239,7 +239,7 @@ class ObjectDetector(ABC):
         tensors: list[torch.Tensor] = self._checked_tensors(images)
         options: PostProcessing = self.settings.post_processing if post_processing is None else post_processing
         class_indices: Int64Array | None = self.class_indices_of(options)
-        return DetectionTensors.concatenate(
+        return PaddedDetectionTensors.concatenate(
             [
                 self._detect_mini_batch(
                     mini_batch,

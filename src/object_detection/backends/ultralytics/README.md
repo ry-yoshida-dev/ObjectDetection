@@ -26,7 +26,7 @@ What to know when running it:
 | --------- | ----------- |
 | [parameters.py](./parameters.py) | `UltralyticsParameters`: input size and non-maximum suppression. |
 | [detector.py](./detector.py) | `UltralyticsDetector`. |
-| [library.py](./library.py) | `UltralyticsLibrary`, the import of the library with its side effects off. |
+| [importer.py](./importer.py) | `UltralyticsImporter`, the import of the library with its side effects off. |
 | [weights.py](./weights.py) | The published weights with their source, digests, license and training data. |
 
 ## Examples

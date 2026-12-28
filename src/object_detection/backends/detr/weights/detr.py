@@ -10,9 +10,9 @@ id, those of ``config.json`` and ``preprocessor_config.json`` the sha256 of the 
 """
 
 from license_kit import DatasetTerms, License, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
-_PUBLISHER: TransformersPublisher = TransformersPublisher(
+_WEIGHTS_FACTORY: TransformersWeightsFactory = TransformersWeightsFactory(
     owner="facebook",
     origin=WorkOrigin(
         authors="Nicolas Carion et al., Facebook AI Research",
@@ -23,7 +23,7 @@ _PUBLISHER: TransformersPublisher = TransformersPublisher(
 )
 
 ORIGINAL_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "detr-resnet-50",
         "1d5f47bd3bdd2c4bbfa585418ffe6da5028b4c0b",
         (
@@ -45,7 +45,7 @@ ORIGINAL_DETR_WEIGHTS: tuple[ModelWeights, ...] = (
         ),
         (DatasetTerms.IMAGENET_1K, DatasetTerms.COCO),
     ),
-    _PUBLISHER.weights(
+    _WEIGHTS_FACTORY.weights(
         "detr-resnet-101",
         "7d14702e444d98d0b1764824567fc2b45e1eb218",
         (

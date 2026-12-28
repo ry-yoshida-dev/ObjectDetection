@@ -5,8 +5,8 @@ import pytest
 from array_type import BoolArray, Float64Array, UInt8Array
 from color import CategoricalPalette, PalettePreset
 from geometry import Box2DFormat, Boxes2D
-from image_drawing import ChannelOrder, Drawer, DrawingBackend
-from image_size import ImageSize
+from image_drawing import ChannelOrder, Drawer, DrawingBackend, ScaledLength
+from image_tools import ImageSize
 from object_detection_format import Coco80Class
 from PIL import Image
 
@@ -16,7 +16,6 @@ from object_detection.visualization import (
     DetectionStyle,
     DetectionVisualizer,
     LabelFormat,
-    ScaledLength,
 )
 
 VIVID: CategoricalPalette = CategoricalPalette.from_preset(PalettePreset.VIVID)

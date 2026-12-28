@@ -29,7 +29,7 @@ from object_detection import (
     ObjectDetector,
     PostProcessing,
 )
-from object_detection.backends.ultralytics.library import UltralyticsLibrary
+from object_detection.backends.ultralytics.importer import UltralyticsImporter
 from object_detection.backends.ultralytics.parameters import UltralyticsParameters
 
 type Row = tuple[tuple[float, float, float, float], float, int]
@@ -197,16 +197,16 @@ def test_the_library_is_imported_with_its_side_effects_off(tmp_path: Path) -> No
     (package / "utils" / "events.py").write_text("class Events: enabled = True\nevents = Events()\n", encoding="utf-8")
     script: str = (
         "import os\n"
-        + "from object_detection.backends.ultralytics.library import UltralyticsLibrary\n"
+        + "from object_detection.backends.ultralytics.importer import UltralyticsImporter\n"
         + "before = dict(os.environ)\n"
-        + "UltralyticsLibrary.model_type()\n"
-        + "UltralyticsLibrary.model_type()\n"
+        + "UltralyticsImporter.model_type()\n"
+        + "UltralyticsImporter.model_type()\n"
         + "assert dict(os.environ) == before\n"
         + "from ultralytics.utils import seen\n"
         + "from ultralytics.utils.events import events\n"
         + "assert not events.enabled\n"
         + "assert seen.pop('YOLO_CONFIG_DIR') != '/home/me/settings'\n"
-        + "assert seen == UltralyticsLibrary.ENVIRONMENT, seen\n"
+        + "assert seen == UltralyticsImporter.ENVIRONMENT, seen\n"
     )
     environment: dict[str, str] = {name: value for name, value in os.environ.items() if name != "OMP_NUM_THREADS"}
     environment["PYTHONPATH"] = os.pathsep.join((str(tmp_path), environment.get("PYTHONPATH", "")))
@@ -215,7 +215,7 @@ def test_the_library_is_imported_with_its_side_effects_off(tmp_path: Path) -> No
         [sys.executable, "-c", script], capture_output=True, text=True, env=environment, check=False
     )
     assert completed.returncode == 0, completed.stderr
-    assert UltralyticsLibrary.ENVIRONMENT["YOLO_OFFLINE"] == "true"
+    assert UltralyticsImporter.ENVIRONMENT["YOLO_OFFLINE"] == "true"
 
 
 def test_only_building_this_backend_needs_the_library(monkeypatch: pytest.MonkeyPatch, weights: Path) -> None:

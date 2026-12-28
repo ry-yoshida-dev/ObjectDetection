@@ -3,10 +3,10 @@ from collections.abc import Sequence
 import torch
 from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
-from image_size import ImageSize
-from inference_engine import HostUpload
+from image_tools import ImageSize
+from inference_engine import HostUploader
 
-from ...results.tensors import DetectionTensors
+from ...results.tensors import PaddedDetectionTensors
 from ...settings.post_processing import PostProcessing
 from .label_columns import DetrLabelColumns
 
@@ -62,7 +62,7 @@ class DetrQueryDecoder:
         image_sizes: Sequence[ImageSize],
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
-    ) -> DetectionTensors:
+    ) -> PaddedDetectionTensors:
         """
         Decode the outputs of one forward pass, keeping the detections on the device of the outputs.
 
@@ -81,7 +81,7 @@ class DetrQueryDecoder:
 
         Returns
         -------
-        DetectionTensors
+        PaddedDetectionTensors
             The ``K = min(max_detections, candidates)`` best rows of every image, by descending confidence, with XYXY
             boxes clipped to the image; rows below the threshold or empty after clipping are invalid.
 
@@ -107,7 +107,7 @@ class DetrQueryDecoder:
         scale: torch.Tensor = self._scale_of(tuple(image_sizes), device)
         xyxy: torch.Tensor = Boxes2D(selected, Box2DFormat.CXCYWH).to_format(Box2DFormat.XYXY) * scale
         boxes: Boxes2D[torch.Tensor] = Boxes2D(xyxy, Box2DFormat.XYXY).clipped(scale[..., 0], scale[..., 1])
-        return DetectionTensors(
+        return PaddedDetectionTensors(
             boxes=boxes,
             confidences=top_confidences,
             class_indices=candidate_classes[positions],
@@ -136,8 +136,8 @@ class DetrQueryDecoder:
         if (key, device) not in self._columns:
             columns: Int64Array = self._label_columns.columns_of(class_indices)
             self._columns[(key, device)] = (
-                HostUpload.tensor(columns, torch.int64, device),
-                HostUpload.tensor(self._label_columns.column_indices[columns], torch.int64, device),
+                HostUploader.tensor(columns, torch.int64, device),
+                HostUploader.tensor(self._label_columns.column_indices[columns], torch.int64, device),
             )
         return self._columns[(key, device)]
 
@@ -145,5 +145,5 @@ class DetrQueryDecoder:
         # Video frames share one size, so the last scale is reused instead of copied to the device again.
         if self._scale is None or self._scale[0] != image_sizes or self._scale[1] != device:
             values: list[list[int]] = [[size.width, size.height, size.width, size.height] for size in image_sizes]
-            self._scale = (image_sizes, device, HostUpload.tensor(values, torch.float32, device).unsqueeze(1))
+            self._scale = (image_sizes, device, HostUploader.tensor(values, torch.float32, device).unsqueeze(1))
         return self._scale[2]

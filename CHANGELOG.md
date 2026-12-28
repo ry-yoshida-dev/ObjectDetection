@@ -34,7 +34,19 @@ the API.
 - `DetectorExporter` refuses a checkpoint whose labels do not match `dataset_class_set` before its weights are loaded,
   since its export could not be loaded with these settings either.
 - `is_pickle_allowed` of `weights` lets `detr` read a checkpoint without safetensors weights from its pickle.
-- Depends on inference-engine 0.3.0, model-downloader 0.4.0 and model-loader 0.1.0.
+- Depends on inference-engine 0.3.0, model-downloader 0.4.0, model-loader 0.1.0 and data-scaler, for its
+  `FixedStandardizer`, and on image-tools, which holds `ImageSize` in place of image-size and whose
+  `PaddedResizer` resizes the images for `yolox` and `rtmdet`.
+- **Breaking:** classes are named after what they do or hold. `DetectionTensors` is now the base class of both tensor forms
+  and is no longer imported from `object_detection`:
+
+| Old | New |
+| --- | --- |
+| `DetectionTensors` | `PaddedDetectionTensors` |
+| `results.tensor.TensorDetections` | `results.tensor.DetectionTensors` |
+| `results.array.ArrayDetections` | `results.array.DetectionRows` |
+| `backends.ultralytics.library.UltralyticsLibrary` | `backends.ultralytics.importer.UltralyticsImporter` |
+
 - **Breaking:** checkpoints of every backend are exported by `object_detection.DetectorExporter`, which replaces
   `backends.detr.export.DetrExporter`: `DetrExporter().export(...)` is `DetectorExporter().export(...)` with the same
   arguments. Existing exports load unchanged.
@@ -61,17 +73,18 @@ the API.
 | `object_detection.post_processing`, `object_detection.presets` | `object_detection.settings.post_processing`, `object_detection.settings.presets` |
 | `object_detection.config` | `object_detection.settings.config_file` |
 | `object_detection.detector`, `object_detection.weights` | `object_detection.backends.detector`, `object_detection.backends.weights` |
-| `object_detection.runtimes.onnx.letterbox` | `object_detection.preprocessing` |
-| `object_detection.runtimes.onnx.parameters.OnnxParameters` | `object_detection.backends.model_parameters.ModelParameters` |
+| `object_detection.runtimes.onnx.letterbox` | `image_tools.PaddedResizer` and `object_detection.postprocessing.BoxRestorer` |
+| `object_detection.runtimes.onnx.parameters.OnnxParameters` | `object_detection.backends.fixed_input_parameters.FixedInputParameters` |
 | `object_detection.result` | `object_detection.results` |
 | `object_detection.backends.detr.weights.tables` | `object_detection.backends.detr.weights` |
+| `color_mode`, `draw_order` and `label_format` of `object_detection.visualization` | the same modules of `object_detection.visualization.style` |
 
 ### Added
 
 - `yolox` runs PyTorch checkpoints (`.pth`) with `runtime: pytorch` and the parameter `architecture`, among them those of
   ByteTrack.
-- The parameter `input_normalization` of `yolox`: `raw_bgr`, as before, or `imagenet_rgb` for weights trained on
-  normalized images, such as ByteTrack's, which gave worse detections without an error.
+- The parameter `pixel_format` of `yolox`: `raw_bgr`, as before, or `imagenet_rgb` for weights trained on
+  standardized images, such as ByteTrack's, which gave worse detections without an error.
 - `ObjectDetector.device`, where the detector prepares images: `detect_tensors` takes tensors there without copying them
   first.
 
@@ -89,15 +102,16 @@ the API.
 | `DetectorSettings.is_catalog_weights` | `settings.weights.name in DETECTION_WEIGHTS` |
 | `DetectorSettings.backend_parameters` | `DataclassInitializer.build(DetrParameters, settings.parameters)`, or `from_settings(settings)` of `RtmdetParameters`, `YoloxParameters` or `UltralyticsParameters` |
 | `DetectorParameters`, `DetectorBackend.parameters_type` | `DetectorBackend.detector_class` |
-| `runtimes.onnx.detector.OnnxDetector` | `YoloxDetector` and `RtmdetDetector` inherit `ObjectDetector` and share `ExportedModel`, `Letterbox`, `PixelNormalization` and `DetectionSelection` |
+| `runtimes.onnx.detector.OnnxDetector` | `YoloxDetector` and `RtmdetDetector` inherit `ObjectDetector` and share `ExportedModel`, `BoxRestorer` and `DetectionSelector` |
 | `DetrParameters`, `RtmdetParameters`, `YoloxParameters`, `UltralyticsParameters` from the package of their backend | from its `parameters` module |
 
 - **Breaking:** `ObjectDetector.__init__` takes `class_set` and `device` after the settings, in place of an overridden
   property `class_set`.
 - **Breaking:** names of other packages are imported from there: `Device`, `Precision`, `RuntimeKind`,
   `OnnxAccelerator`, `OnnxExecutionProvider`, `OnnxRuntimeOptions`, `TensorRTOptions`, `CudaOptions`, `CoreMLOptions`,
-  `TritonModelConfig` and `TritonProtocol` from `inference_engine`, `ImageInput` from `image_container` and `ImageSize`
-  from `image_size`.
+  `TritonModelConfig` and `TritonProtocol` from `inference_engine`, `ImageInput` from `image_container`,
+  `ImageSize` from `image_tools`, and `ScaledLength` and `ReferenceLength` from `image_drawing`, which computes the sizes
+  in place of `ScaledLength.pixels` and `ReferenceLength.lengths`.
 - **Breaking:** `DetrDetector.label_columns`, and the query indices `DetrQueryDecoder.decode` returned next to the
   detections, which no detector gave to its caller.
 - **Breaking:** types inside `object_detection.backends` that only named values or carried them:
@@ -115,7 +129,7 @@ the API.
 
 | Old | New |
 | --- | --- |
-| `weights.DetrWeightsPublisher` | `model_downloader.TransformersPublisher`, whose `weights` takes the files as one tuple |
+| `weights.DetrWeightsPublisher` | `model_downloader.TransformersWeightsFactory`, whose `weights` takes the files as one tuple |
 | `weights.checkpoint_file.DetrCheckpointFile` | `model_downloader.TransformersFile`, with `PROCESSOR` as `IMAGE_PROCESSOR` |
 | `checkpoint.DetrCheckpointSource.resolve(settings, parameters, model_downloader)` | `model_downloader.locate(DETECTION_WEIGHTS, settings.weights)` |
 | `DetrCheckpointSource.keywords`, `use_assessment` | `keywords` and `license` of the `model_downloader.TransformersLocation` it returns |

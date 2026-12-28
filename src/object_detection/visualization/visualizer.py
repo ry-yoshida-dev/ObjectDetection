@@ -13,12 +13,11 @@ from image_drawing import (
     LabelStyle,
     PillowDrawer,
 )
-from image_size import ImageSize
+from image_tools import ImageSize
 from PIL import Image
 
 from ..results.arrays import DetectionResult
-from .color_mode import ColorMode
-from .style import DetectionStyle
+from .style import ColorMode, DetectionStyle
 
 
 class DetectionVisualizer:
@@ -179,7 +178,7 @@ class DetectionVisualizer:
         class_indices: Int64Array = result.class_indices[order]
         colors: UInt8Array = self._colors(class_indices, order)
         pixels: Int64Array = self._pixel_boxes(corners, image_size)
-        line_widths: Int64Array = style.line_width.pixels(image_size, widths, heights)
+        line_widths: Int64Array = style.line_width.box_pixels(canvas.width, canvas.height, widths, heights)
         canvas.draw_boxes(
             pixels, self._box_style, colors=colors, thicknesses=line_widths, opacities=self._opacities(confidences)
         )
@@ -196,11 +195,11 @@ class DetectionVisualizer:
             plate_colors=colors,
             text_colors=style.text_color.for_backgrounds(colors),
             priorities=confidences,
-            text_sizes=style.font_size.pixels(image_size, widths, heights),
+            text_sizes=style.font_size.box_pixels(canvas.width, canvas.height, widths, heights),
             paddings=np.stack(
                 [
-                    style.horizontal_padding.pixels(image_size, widths, heights),
-                    style.vertical_padding.pixels(image_size, widths, heights),
+                    style.horizontal_padding.box_pixels(canvas.width, canvas.height, widths, heights),
+                    style.vertical_padding.box_pixels(canvas.width, canvas.height, widths, heights),
                 ],
                 axis=1,
             ),
