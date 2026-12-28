@@ -41,17 +41,17 @@ Every preset names pinned weights, verified when downloaded, whose license and [
 The package and its sibling packages are published on the `ry-yoshida-dev` package index:
 
 ```bash
-pip install object-detection --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
+uv pip install object-detection --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
 ```
 
 From a checkout, with the same index:
 
 ```bash
-pip install .
-pip install ".[timm]"  # needed by the real DETR, Deformable DETR, Conditional DETR and DAB-DETR checkpoints
-pip install ".[onnx]"  # ONNX Runtime, which the yolox and rtmdet presets need, and ONNX export
-pip install ".[onnx,triton]"  # also the Triton Inference Server client
-pip install ".[ultralytics]"  # the Ultralytics library, under AGPL-3.0
+uv pip install .
+uv pip install ".[timm]"  # needed by the real DETR, Deformable DETR, Conditional DETR and DAB-DETR checkpoints
+uv pip install ".[onnx]"  # ONNX Runtime, which the yolox and rtmdet presets need, and ONNX export
+uv pip install ".[onnx,triton]"  # also the Triton Inference Server client
+uv pip install ".[ultralytics]"  # the Ultralytics library, under AGPL-3.0
 ```
 
 ## Usage
