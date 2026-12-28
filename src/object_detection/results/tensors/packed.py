@@ -47,6 +47,43 @@ class PackedDetectionTensors(DetectionTensors):
         if self.row_groups.device != self.device:
             raise ValueError(f"row_groups must be on {self.device}. got {self.row_groups.device}")
 
+    @classmethod
+    def concatenate(cls, parts: Sequence["PackedDetectionTensors"]) -> "PackedDetectionTensors":
+        """
+        Join the detections of several batches into one, in order, without the host waiting.
+
+        Parameters
+        ----------
+        parts : Sequence[PackedDetectionTensors]
+            Batches with the same class set and device; boxes in another format than the first part's are converted to
+            it.
+
+        Returns
+        -------
+        PackedDetectionTensors
+            The only part itself, or the images of every part with their rows.
+
+        Raises
+        ------
+        ValueError
+            If ``parts`` is empty or the parts disagree.
+        """
+        if not parts:
+            raise ValueError("parts must contain at least one batch.")
+        first: PackedDetectionTensors = parts[0]
+        if len(parts) == 1:
+            return first
+        if any(part.class_set != first.class_set or part.device != first.device for part in parts[1:]):
+            raise ValueError("parts must share their class set and device.")
+        return cls(
+            boxes=Boxes2D.concatenate([part.boxes for part in parts]),
+            confidences=torch.cat([part.confidences for part in parts]),
+            class_indices=torch.cat([part.class_indices for part in parts]),
+            class_set=first.class_set,
+            image_sizes=tuple(size for part in parts for size in part.image_sizes),
+            row_groups=TensorRowGroups.concatenate([part.row_groups for part in parts]),
+        )
+
     @property
     def image_indices(self) -> torch.Tensor:
         """

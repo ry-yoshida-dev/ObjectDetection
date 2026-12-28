@@ -7,6 +7,11 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `PackedDetectionTensors.concatenate` joins the detections of several batches, as `PaddedDetectionTensors.concatenate`
+  does.
+
 ## [0.5.0] - 2026-12-28
 
 Needs InferenceEngine 0.6.0.

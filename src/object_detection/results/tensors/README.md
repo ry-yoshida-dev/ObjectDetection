@@ -14,7 +14,7 @@ What makes the host wait for the device:
 | `PaddedDetectionTensors.valid_rows`, `PackedDetectionTensors.rows_with_confidence`, `rows_of_classes`, `select_images` | once: the number of rows decides the shape |
 | `PackedDetectionTensors.rows_after_suppression` | once: boxes are compared on the host |
 | `to_batch`, of both | once: one copy of every field |
-| `pack`, `select` and `values[rows]` with known rows, `select_images` of `PaddedDetectionTensors` | no |
+| `pack`, `concatenate`, `select` and `values[rows]` with known rows, `select_images` of `PaddedDetectionTensors` | no |
 
 ## Components
 

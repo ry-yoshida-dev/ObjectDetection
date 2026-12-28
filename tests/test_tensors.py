@@ -128,6 +128,25 @@ def test_images_are_selected_and_joined() -> None:
     np.testing.assert_allclose(converted.boxes.value[2:], tensors.boxes.value)
 
 
+def test_packed_batches_are_joined_in_order() -> None:
+    tensors: PaddedDetectionTensors = make_tensors()
+    packed: PackedDetectionTensors = pack(tensors)
+    empty: PackedDetectionTensors = packed.select(torch.zeros(0, dtype=torch.int64))
+    xywh: PackedDetectionTensors = dataclasses.replace(packed, boxes=packed.boxes.with_format(Box2DFormat.XYWH))
+    joined: PackedDetectionTensors = PackedDetectionTensors.concatenate([packed, empty, xywh])
+    assert joined.image_indices.tolist() == [0, 0, 1, 4, 4, 5]
+    assert joined.image_sizes == SIZES * 3
+    assert joined.boxes.box_format is Box2DFormat.XYXY
+    np.testing.assert_allclose(joined.boxes.value, packed.boxes.value.repeat(2, 1))
+    assert torch.equal(joined.confidences, packed.confidences.repeat(2))
+    assert torch.equal(joined.class_indices, packed.class_indices.repeat(2))
+    assert PackedDetectionTensors.concatenate([packed]) is packed
+    with pytest.raises(ValueError, match="at least one"):
+        PackedDetectionTensors.concatenate([])
+    with pytest.raises(ValueError, match="share"):
+        PackedDetectionTensors.concatenate([packed, dataclasses.replace(packed, class_set=Objects365Class)])
+
+
 def test_moving_to_the_device_it_is_on_copies_nothing() -> None:
     tensors: PaddedDetectionTensors = make_tensors()
     assert tensors.device == torch.device("cpu")
