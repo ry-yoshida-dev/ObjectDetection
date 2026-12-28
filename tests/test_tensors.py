@@ -209,3 +209,44 @@ def test_batches_come_back_unchanged_from_mps(dtype: torch.dtype) -> None:
         np.testing.assert_array_equal(batch.confidences, expected.confidences)
         np.testing.assert_array_equal(batch.class_indices, expected.class_indices)
         np.testing.assert_array_equal(batch.row_groups.offsets, expected.row_groups.offsets)
+
+
+def test_a_mask_or_negative_rows_are_not_packed() -> None:
+    tensors: PaddedDetectionTensors = make_tensors()
+    with pytest.raises(TypeError):
+        tensors.pack(tensors.is_valid.flatten())
+    with pytest.raises(IndexError):
+        tensors.pack(torch.tensor([-1]))
+
+
+def test_parts_with_fewer_rows_per_image_are_joined() -> None:
+    tensors: PaddedDetectionTensors = make_tensors()
+    short: PaddedDetectionTensors = dataclasses.replace(
+        tensors,
+        boxes=Boxes2D(tensors.boxes.value[:, :1], Box2DFormat.XYXY),
+        confidences=tensors.confidences[:, :1],
+        class_indices=tensors.class_indices[:, :1],
+        is_valid=tensors.is_valid[:, :1],
+    )
+    for parts in ([short, tensors], [tensors, short]):
+        joined: PaddedDetectionTensors = PaddedDetectionTensors.concatenate(parts)
+        assert joined.is_valid.shape == (4, 3)
+        batch: DetectionBatch = joined.to_batch()
+        expected: DetectionBatch = DetectionBatch.concatenate([part.to_batch() for part in parts])
+        assert batch.row_groups.offsets.tolist() == expected.row_groups.offsets.tolist()
+        np.testing.assert_array_equal(batch.xyxy, expected.xyxy)
+        np.testing.assert_array_equal(batch.confidences, expected.confidences)
+        np.testing.assert_array_equal(batch.class_indices, expected.class_indices)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
+def test_moving_to_a_device_named_without_its_index_copies_nothing() -> None:
+    tensors: PaddedDetectionTensors = make_tensors().to("mps")
+    assert tensors.to("mps") is tensors
+
+
+def test_packed_images_that_do_not_exist_are_refused() -> None:
+    packed: PackedDetectionTensors = pack(make_tensors())
+    for image in (-1, len(SIZES)):
+        with pytest.raises(IndexError, match="image indices"):
+            packed.select_images([image])

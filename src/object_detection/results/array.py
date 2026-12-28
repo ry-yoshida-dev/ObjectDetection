@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from typing import Self
+from typing import ClassVar, Self
 
 import numpy as np
 from array_type import BoolArray, Float64Array, Int64Array
@@ -40,6 +40,9 @@ class DetectionRows(ABC):
     ValueError
         If the arrays do not have one row per detection or a class index is outside the class set.
     """
+
+    SUPPRESSION_LIMIT: ClassVar[float] = 1e7
+    """Pixels from the origin beyond which suppression takes coordinates as this far away."""
 
     boxes: Boxes2D[Float64Array]
     confidences: Float64Array
@@ -181,7 +184,8 @@ class DetectionRows(ABC):
         """
         Rows whose box no more confident box of the same image (and class) overlaps, found for all images in one call.
 
-        Non-maximum suppression runs on the CPU through ``torchvision.ops.batched_nms``, imported here.
+        Non-maximum suppression runs on the CPU through ``torchvision.ops.batched_nms``, imported here. A box with a
+        coordinate that is not a number is kept and removes none.
 
         Parameters
         ----------
@@ -208,7 +212,9 @@ class DetectionRows(ABC):
         groups: Int64Array = self.image_indices
         if not is_class_agnostic:
             groups = groups * len(self.class_set) + self.class_indices
-        xyxy: Float64Array = self.xyxy
+        # One infinite or huge coordinate would take the precision of every other box of the batch in the shift below.
+        xyxy: Float64Array = np.clip(self.xyxy, -self.SUPPRESSION_LIMIT, self.SUPPRESSION_LIMIT)
+        xyxy[np.isnan(xyxy).any(axis=1)] = 0.0
         # batched_nms moves the groups apart by the largest coordinate, which only separates boxes without negative
         # ones. torch.tensor copies, since it has no read-only tensors and these arrays may be read-only views.
         kept: torch.Tensor = batched_nms(

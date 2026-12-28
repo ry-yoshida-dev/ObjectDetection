@@ -57,7 +57,8 @@ class DetectionSelector:
         Returns
         -------
         PaddedDetectionTensors
-            ``post_processing.max_detections`` rows per image by descending confidence, clipped to the image.
+            ``post_processing.max_detections`` rows per image, or as many as there are candidates when these are fewer,
+            by descending confidence, clipped to the image.
         """
         device: torch.device = candidates.device
         is_kept: torch.Tensor = (
@@ -75,7 +76,8 @@ class DetectionSelector:
                 detections.rows_after_suppression(self.nms_iou_threshold, is_class_agnostic=self.is_nms_class_agnostic)
             )
         ranked: PackedDetectionTensors = detections.select(detections.rows_by_confidence())
-        best: PaddedDetectionTensors = PaddedDetectionTensors.from_packed(ranked, post_processing.max_detections)
+        rows_per_image: int = max(1, min(post_processing.max_detections, candidates.is_valid.shape[1]))
+        best: PaddedDetectionTensors = PaddedDetectionTensors.from_packed(ranked, rows_per_image)
         return replace(best, boxes=self._clipped(best))
 
     @staticmethod

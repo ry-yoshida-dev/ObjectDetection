@@ -13,6 +13,8 @@ from scripted_models import ScriptedModel
 from object_detection import DatasetClassSet, DetectionBatch, DetectorBackend, DetectorLoader, DetectorSettings
 from object_detection.backends.yolox.detector import YoloxDetector
 from object_detection.backends.yolox.network import YoloxArchitecture, YoloxNetwork
+from object_detection.backends.yolox.network.bottleneck import Bottleneck
+from object_detection.backends.yolox.network.convolution import Convolution
 from object_detection.backends.yolox.parameters import YoloxParameters
 from object_detection.settings.post_processing import PostProcessing
 
@@ -121,3 +123,32 @@ def test_weights_and_runtime_must_suit_each_other(checkpoint: Path) -> None:
             DetectorLoader.load(settings(weights, RuntimeKind.PYTORCH, architecture="nano"))
     with pytest.raises(ValueError, match="is not YOLOX s with 1 classes"):
         DetectorLoader.load(settings(checkpoint, RuntimeKind.PYTORCH, architecture="s"))
+
+
+def reference_convolution(layer: Convolution, features: torch.Tensor) -> torch.Tensor:
+    """Write out the convolution, the normalization with the epsilon of the authors, and SiLU."""
+    side: int = layer.conv.weight.shape[-1]
+    convolved: torch.Tensor = torch.nn.functional.conv2d(features, layer.conv.weight, padding=side // 2)
+    mean, variance, scale, shift = (
+        values.reshape(1, -1, 1, 1)
+        for values in (layer.bn.running_mean, layer.bn.running_var, layer.bn.weight, layer.bn.bias)
+        if values is not None
+    )
+    normalized: torch.Tensor = (convolved - mean) / (variance + 1e-3).sqrt() * scale + shift
+    return normalized * normalized.sigmoid()
+
+
+@pytest.mark.parametrize("is_residual", [True, False])
+def test_a_bottleneck_adds_its_input_where_residual(is_residual: bool) -> None:
+    torch.manual_seed(0)
+    bottleneck: Bottleneck = Bottleneck(4, is_residual=is_residual, is_depthwise=False).eval()
+    assert isinstance(bottleneck.conv2, Convolution)
+    for layer in (bottleneck.conv1, bottleneck.conv2):
+        torch.nn.init.uniform_(layer.bn.weight)
+        torch.nn.init.uniform_(layer.bn.bias)
+        assert layer.bn.running_var is not None
+        # Small, so that the epsilon matters.
+        layer.bn.running_var.fill_(1e-3)
+    features: torch.Tensor = torch.rand(2, 4, 5, 6)
+    expected: torch.Tensor = reference_convolution(bottleneck.conv2, reference_convolution(bottleneck.conv1, features))
+    torch.testing.assert_close(bottleneck(features), expected + features if is_residual else expected)

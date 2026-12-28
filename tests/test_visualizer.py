@@ -185,3 +185,21 @@ def test_boxes_of_any_format_draw_alike() -> None:
     expected: UInt8Array = np.asarray(DetectionVisualizer(EXACT_STYLE).draw(gray_image(), corners))
     drawn: UInt8Array = np.asarray(DetectionVisualizer(EXACT_STYLE).draw(gray_image(), xywh))
     np.testing.assert_array_equal(drawn, expected)
+
+
+def test_a_box_over_the_edges_is_drawn_along_them() -> None:
+    images: list[Image.Image] = []
+    for corners in ([-30.0, -20.0, 450.0, 330.0], [0.0, 0.0, 400.0, 300.0]):
+        result: DetectionResult = DetectionResult(
+            boxes=Boxes2D(np.array([corners]), Box2DFormat.XYXY),
+            confidences=np.array([0.9]),
+            class_indices=np.zeros(1, dtype=np.int64),
+            class_set=Coco80Class,
+            image_size=ImageSize(width=400, height=300),
+        )
+        drawn: Image.Image = DetectionVisualizer(EXACT_STYLE).draw(gray_image(), result)
+        assert isinstance(drawn, Image.Image)
+        images.append(drawn)
+    np.testing.assert_array_equal(np.asarray(images[0]), np.asarray(images[1]))
+    for x, y in ((0, 150), (399, 150), (200, 299)):
+        assert list(pixel(images[0], x, y)) == VIVID.rgb[0].tolist()

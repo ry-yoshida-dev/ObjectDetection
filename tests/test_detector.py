@@ -81,6 +81,20 @@ def test_an_image_too_elongated_to_resize_is_named(
         detector.detect_tensors([torch.zeros(3, size[1], size[0], dtype=torch.uint8)])
 
 
+def test_unusable_images_are_told_by_their_positions_among_all(checkpoint_factory: CheckpointFactory) -> None:
+    family: DetrFamily = DetrFamily.YOLOS
+    detector: ObjectDetector = DetectorLoader.load(
+        coco_settings(checkpoint_factory(family, coco_labels_of(family)), family)
+    )
+    sizes: list[tuple[int, int]] = [(40, 40), (40, 40), (40, 40), (300, 1)]
+    with pytest.raises(UnusableImageError) as raised:
+        detector.detect_images([Image.new("RGB", size) for size in sizes])
+    assert raised.value.positions == (3,)
+    with pytest.raises(UnusableImageError) as raised:
+        detector.detect_tensors([torch.zeros(3, height, width, dtype=torch.uint8) for width, height in sizes])
+    assert raised.value.positions == (3,)
+
+
 def test_dab_detr_is_refused_in_half_precision(checkpoint_factory: CheckpointFactory) -> None:
     """``transformers`` cannot run it: the first image would fail with a mismatch of dtypes."""
     family: DetrFamily = DetrFamily.DAB_DETR

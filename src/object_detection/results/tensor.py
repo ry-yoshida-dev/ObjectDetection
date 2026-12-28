@@ -58,6 +58,16 @@ class DetectionTensors(ABC):
         """
         return self.boxes.value.device
 
+    @staticmethod
+    def _check_rows(rows: torch.Tensor, row_count: int) -> None:
+        """
+        Refuse what indexing would take silently: a mask, and on the CPU, where the host need not wait, negative rows.
+        """
+        if rows.dtype == torch.bool:
+            raise TypeError("rows must be int64 row indices; mask.nonzero().squeeze(1) finds those of a mask.")
+        if rows.device.type == "cpu" and bool((rows < 0).any()):
+            raise IndexError(f"rows must be in [0, {row_count}). got {rows[rows < 0].tolist()}")
+
     def _require(self, name: str, tensor: torch.Tensor, dtype: torch.dtype | None = None) -> None:
         """
         Check that a field has one value per box, on the device of the boxes.

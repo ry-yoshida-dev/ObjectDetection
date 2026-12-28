@@ -50,8 +50,7 @@ class ScriptedModule(torch.nn.Module):
 
 def export_scripted(outputs: Mapping[str, torch.Tensor], image_shape: tuple[int, int, int], path: Path) -> None:
     """
-    Write an ONNX file with a fixed batch of 1, like the published ones, that returns the given outputs.
+    Write an ONNX file with a fixed batch, like the published ones, that returns the given outputs, a row per image.
     """
-    OnnxExporter().export(
-        ScriptedModule(outputs), {"images": torch.zeros(1, *image_shape)}, list(outputs), dynamic_axes={}, path=path
-    )
+    images: torch.Tensor = torch.zeros(len(next(iter(outputs.values()))), *image_shape)
+    OnnxExporter().export(ScriptedModule(outputs), {"images": images}, list(outputs), dynamic_axes={}, path=path)

@@ -99,8 +99,8 @@ class PaddedDetectionTensors(DetectionTensors):
         Parameters
         ----------
         parts : Sequence[PaddedDetectionTensors]
-            Batches with the same number of rows per image, class set and device; boxes in another format than the
-            first part's are converted to it.
+            Batches with the same class set and device; boxes in another format than the first part's are converted to
+            it, and images of parts with fewer rows than another part get further rows, zeros marked invalid.
 
         Returns
         -------
@@ -118,19 +118,23 @@ class PaddedDetectionTensors(DetectionTensors):
         if len(parts) == 1:
             return first
         for part in parts[1:]:
-            if (
-                part.is_valid.shape[1] != first.is_valid.shape[1]
-                or part.class_set != first.class_set
-                or part.device != first.device
-            ):
-                raise ValueError("parts must share their rows per image, class set and device.")
+            if part.class_set != first.class_set or part.device != first.device:
+                raise ValueError("parts must share their class set and device.")
+        rows_per_image: int = max(part.is_valid.shape[1] for part in parts)
+
+        def widened(values: torch.Tensor) -> torch.Tensor:
+            missing: int = rows_per_image - values.shape[1]
+            if not missing:
+                return values
+            return torch.cat((values, values.new_zeros((values.shape[0], missing, *values.shape[2:]))), 1)
+
         return cls(
-            boxes=Boxes2D.concatenate([part.boxes for part in parts]),
-            confidences=torch.cat([part.confidences for part in parts]),
-            class_indices=torch.cat([part.class_indices for part in parts]),
+            boxes=Boxes2D.concatenate([Boxes2D(widened(part.boxes.value), part.boxes.box_format) for part in parts]),
+            confidences=torch.cat([widened(part.confidences) for part in parts]),
+            class_indices=torch.cat([widened(part.class_indices) for part in parts]),
             class_set=first.class_set,
             image_sizes=tuple(size for part in parts for size in part.image_sizes),
-            is_valid=torch.cat([part.is_valid for part in parts]),
+            is_valid=torch.cat([widened(part.is_valid) for part in parts]),
         )
 
     def __len__(self) -> int:
@@ -151,11 +155,13 @@ class PaddedDetectionTensors(DetectionTensors):
             This instance when already on ``device``, else a copy there.
         """
         target: torch.device = torch.device(device)
-        if target == self.device:
+        boxes: torch.Tensor = HostUploader.move(self.boxes.value, target)
+        # Not told by comparing devices: ``cuda`` and ``cuda:0`` differ, and so do ``mps`` and ``mps:0``.
+        if boxes is self.boxes.value:
             return self
         return replace(
             self,
-            boxes=Boxes2D(HostUploader.move(self.boxes.value, target), self.boxes.box_format),
+            boxes=Boxes2D(boxes, self.boxes.box_format),
             confidences=HostUploader.move(self.confidences, target),
             class_indices=HostUploader.move(self.class_indices, target),
             is_valid=HostUploader.move(self.is_valid, target),
@@ -222,7 +228,18 @@ class PaddedDetectionTensors(DetectionTensors):
         -------
         PackedDetectionTensors
             Row ``i`` is candidate ``rows[i]``.
+
+        Raises
+        ------
+        TypeError
+            If ``rows`` is a mask, whose rows ``mask.flatten().nonzero()`` finds.
+        ValueError
+            If rows on the CPU are not ordered by image; on another device this is not checked and gives undefined
+            groups.
+        IndexError
+            If a row on the CPU does not exist, negative ones included; on another device this is not checked.
         """
+        self._check_rows(rows, self.is_valid.numel())
         return PackedDetectionTensors(
             boxes=Boxes2D(self.boxes.value.flatten(0, 1)[rows], self.boxes.box_format),
             confidences=self.confidences.flatten()[rows],

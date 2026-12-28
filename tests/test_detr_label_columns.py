@@ -139,3 +139,6 @@ def test_columns_of_skips_placeholders_and_filters_classes() -> None:
 def test_every_class_needs_one_column() -> None:
     with pytest.raises(ValueError, match="exactly one column"):
         DetrLabelColumns(Coco80Class, np.zeros(80, dtype=np.int64))
+    for index in (-2, 80):
+        with pytest.raises(ValueError, match="must be in"):
+            DetrLabelColumns(Coco80Class, np.array([*range(80), index]))

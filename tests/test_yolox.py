@@ -247,6 +247,16 @@ def onnx_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
+@pytest.fixture(scope="module")
+def three_image_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    predictions: torch.Tensor = torch.zeros(3, 16 + 4 + 1, 85)
+    predictions[:, -1, :5] = torch.tensor([0.5, 0.5, math.log(0.5), math.log(0.25), 1.0])
+    predictions[range(3), -1, range(5, 8)] = 0.9
+    path: Path = tmp_path_factory.mktemp("three") / "model.onnx"
+    export_scripted({"output": predictions}, (3, 32, 32), path)
+    return path
+
+
 def assert_car(batch: DetectionBatch) -> None:
     assert [len(result) for result in batch] == [1, 1]
     assert batch.class_names == ("car", "car") and batch.class_set == Coco80Class
@@ -286,6 +296,19 @@ def test_a_file_of_one_image_runs_whatever_the_batch_size(onnx_file: Path) -> No
     )
     assert loaded.settings.execution.batch_size == 1
     assert_car(loaded.detect_images([Image.new("RGB", (64, 64)), Image.new("RGB", (32, 32))]))
+
+
+@pytest.mark.parametrize("image_count", [1, 2, 3, 4])
+@pytest.mark.parametrize("batch_size", [1, 2, 16])
+def test_a_file_of_three_images_runs_on_any_number(three_image_file: Path, image_count: int, batch_size: int) -> None:
+    checked: DetectorSettings = onnx_settings(three_image_file)
+    loaded: ObjectDetector = DetectorLoader.load(
+        dataclasses.replace(checked, execution=dataclasses.replace(checked.execution, batch_size=batch_size))
+    )
+    batch: DetectionBatch = loaded.detect_images([Image.new("RGB", (32, 32))] * image_count)
+    # The file finds an object of class 0 in the first image it is given, 1 in the second and 2 in the third.
+    assert batch.class_indices.tolist() == [index % min(batch_size, 3) for index in range(image_count)]
+    assert batch.image_indices.tolist() == list(range(image_count))
 
 
 def test_the_input_size_must_be_that_of_the_file(onnx_file: Path) -> None:

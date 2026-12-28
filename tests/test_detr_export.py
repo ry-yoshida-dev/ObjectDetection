@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 from conftest import CheckpointFactory, coco_labels_of
 from inference_engine import (
     Device,
@@ -18,6 +19,7 @@ from inference_engine import (
 from inference_engine.testing import InProcessTritonServer
 from model_downloader import WeightsSettings
 from PIL import Image
+from scripted_models import ScriptedModel
 
 from object_detection import (
     DatasetClassSet,
@@ -26,9 +28,11 @@ from object_detection import (
     DetectorExporter,
     DetectorLoader,
     DetectorSettings,
+    ObjectDetector,
     PostProcessing,
 )
 from object_detection.backends.detr import DetrFamily
+from object_detection.backends.detr.detector import DetrDetector
 from object_detection.backends.detr.export import ExportedDetrModels
 from object_detection.backends.detr.export.onnx import DetrOnnxSource
 
@@ -181,3 +185,13 @@ def test_backends_without_checkpoints_to_export_are_refused(tmp_path: Path) -> N
     with pytest.raises(ValueError, match="backend ultralytics cannot be exported"):
         DetectorExporter().export(settings, tmp_path / "export")
     assert not (tmp_path / "export").exists()
+
+
+def test_a_model_of_other_names_is_refused(checkpoint_factory: CheckpointFactory) -> None:
+    family: DetrFamily = DetrFamily.YOLOS
+    detector: ObjectDetector = DetectorLoader.load(
+        torch_settings(checkpoint_factory(family, coco_labels_of(family)), family)
+    )
+    assert isinstance(detector, DetrDetector)
+    with pytest.raises(ValueError, match="the model must map"):
+        dataclasses.replace(detector, model=ScriptedModel({"output": torch.zeros(1, 1)}))

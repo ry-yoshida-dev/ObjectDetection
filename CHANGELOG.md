@@ -18,7 +18,12 @@ the API.
 - **Breaking:** `yolox` and `rtmdet` refuse, when they are loaded, an ONNX file of a fixed input size with other
   `input_width` and `input_height`, which failed on the first image.
 - An image too elongated for a `detr` model raises `UnusableImageError`, a `ValueError` with the positions of such images
-  in the mini-batch.
+  among all given to the detector.
+- **Breaking:** `yolox`, `rtmdet` and `ultralytics` return at most as many rows per image as the model can detect,
+  however large `max_detections` is, instead of filling all of `max_detections` with zeros.
+- **Breaking:** `PaddedDetectionTensors.pack` raises `TypeError` for a mask and `IndexError` for negative rows, instead of
+  counting every row to the first image.
+- `PaddedDetectionTensors.concatenate` joins parts with different numbers of rows per image.
 - Boxes wholly outside the image no longer count towards `max_detections` or suppress visible ones in `yolox` and
   `rtmdet`, so an image can have more detections than before.
 
@@ -37,7 +42,15 @@ the API.
   they lower to that of the file. Two images failed with an error of ONNX Runtime unless `batch_size` was 1.
 - `object-detect` skips and reports an image the model cannot take, such as a very elongated one with `yolos`, instead of
   ending with a traceback and without the rest of the images.
-- `object-detect` refuses an `--output-directory` that is a file before it loads the weights.
+- `object-detect` refuses an `--output-directory` that is a file, lies below one or cannot be written before it loads the
+  weights.
+- `object-detect` refuses images whose names differ only in the case of letters or the Unicode form where the file system
+  ignores these, instead of overwriting the detections of the first image.
+- `object-detect` reports damaged weights and settings files instead of ending with a traceback.
+- `yolox`, `rtmdet` and `rows_after_suppression` suppress overlapping boxes also when another box of the batch is huge,
+  infinite or not a number.
+- `yolox` and `rtmdet` run an ONNX file of a fixed batch of several images on any number of images; it failed unless the
+  number was a multiple of the batch.
 - `object-detect` tells why loading failed for missing files, which gave only a number, and for a missing device or library,
   which ended in a traceback.
 - The hint shown without Ultralytics installs with `uv` from the index of these packages, since `pip` can take packages of

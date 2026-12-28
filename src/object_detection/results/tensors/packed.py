@@ -201,10 +201,7 @@ class PackedDetectionTensors(DetectionTensors):
         IndexError
             If a row on the CPU does not exist, negative ones included; on another device this is not checked.
         """
-        if rows.dtype == torch.bool:
-            raise TypeError("rows must be int64 row indices; mask.nonzero().squeeze(1) finds those of a mask.")
-        if rows.device.type == "cpu" and bool((rows < 0).any()):
-            raise IndexError(f"rows must be in [0, {len(self)}). got {rows[rows < 0].tolist()}")
+        self._check_rows(rows, len(self))
         row_groups: TensorRowGroups = TensorRowGroups.from_group_indices(
             self.image_indices[rows], len(self.image_sizes)
         )

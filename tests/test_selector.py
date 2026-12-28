@@ -28,7 +28,7 @@ def select(
     selected: PaddedDetectionTensors = DetectionSelector(
         nms_iou_threshold=0.45, is_nms_class_agnostic=is_class_agnostic
     ).select(candidates, PostProcessing(confidence_threshold=0.3, max_detections=max_detections), None)
-    assert selected.confidences.shape == (len(images), max_detections)
+    assert selected.confidences.shape == (len(images), min(max_detections, len(images[0])))
     return [[tuple(box) for box in result.xyxy.tolist()] for result in selected.to_batch()]
 
 
@@ -61,3 +61,9 @@ def test_boxes_outside_the_image_suppress_nothing() -> None:
 def test_the_threshold_must_be_an_iou() -> None:
     with pytest.raises(ValueError, match="nms_iou_threshold"):
         DetectionSelector(nms_iou_threshold=1.5)
+
+
+def test_rows_are_bounded_by_the_candidates() -> None:
+    # A row for each of max_detections would need more memory than any machine has.
+    row: Row = ((0.0, 0.0, 10.0, 10.0), 0.9, 0)
+    assert select([[row]], max_detections=10**15) == [[(0.0, 0.0, 10.0, 10.0)]]

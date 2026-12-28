@@ -59,3 +59,8 @@ def test_visualization_names_resolve_on_access() -> None:
         + "print(object_detection.DetectionVisualizer.__name__, object_detection.ColorMode.BY_CLASS.value)\n"
     )
     assert run(script) == "DetectionVisualizer by_class"
+
+
+def test_names_the_package_lacks_are_missing_attributes() -> None:
+    script: str = "import object_detection\nprint(hasattr(object_detection, 'Nothing'))\n"
+    assert run(script) == "False"

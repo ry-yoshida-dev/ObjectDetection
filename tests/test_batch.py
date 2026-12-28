@@ -174,3 +174,20 @@ class TestDetectionBatch:
             DetectionBatch(boxes, confidences, classes, Coco80Class, two_rows, SIZES[:2])
         with pytest.raises(ValueError, match="class_indices"):
             DetectionBatch(boxes, confidences, classes + 80, Coco80Class, two_rows, SIZES[:1])
+
+    @pytest.mark.parametrize("value", [np.nan, np.inf, 1e30])
+    def test_an_unusable_box_does_not_stop_the_suppression_of_others(self, value: float) -> None:
+        batch: DetectionBatch = DetectionBatch(
+            boxes=Boxes2D(
+                np.array(
+                    [[0.0, 0.0, 5.0, value], [20.0, 20.0, 30.0, 30.0], [0.0, 0.0, 10.0, 10.0], [1.0, 0.0, 10.0, 10.0]]
+                ),
+                Box2DFormat.XYXY,
+            ),
+            confidences=np.array([0.6, 0.7, 0.9, 0.8]),
+            class_indices=np.zeros(4, dtype=np.int64),
+            class_set=Coco80Class,
+            image_sizes=SIZES[:2],
+            row_groups=RowGroups.from_counts(np.array([2, 2])),
+        )
+        assert batch.rows_after_suppression(0.5).tolist() == [0, 1, 2]
