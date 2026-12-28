@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Changed
 
 - **Breaking:** `weights` of the settings is the `WeightsSettings` of ModelDownloader, imported from `model_downloader`, and
