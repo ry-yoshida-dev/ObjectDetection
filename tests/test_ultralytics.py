@@ -16,6 +16,7 @@ from license_kit import IntendedUse, License, Obligation, UseAssessment, UsePoli
 from model_downloader import ModelDownloader, WeightsSettings
 from object_detection_format import Coco80Class
 from PIL import Image
+from scripted_models import export_scripted
 
 from object_detection import (
     DETECTION_WEIGHTS,
@@ -23,6 +24,7 @@ from object_detection import (
     CustomClasses,
     DatasetClassSet,
     DetectionBatch,
+    DetectionResult,
     DetectorBackend,
     DetectorLoader,
     DetectorSettings,
@@ -32,6 +34,7 @@ from object_detection import (
 from object_detection.backends.ultralytics.importer import UltralyticsImporter
 from object_detection.backends.ultralytics.parameters import UltralyticsParameters
 
+ORIENTATION_TAG: int = 0x0112
 type Row = tuple[tuple[float, float, float, float], float, int]
 """Box as (x1, y1, x2, y2), confidence and class index the stub finds."""
 
@@ -150,6 +153,45 @@ def test_the_library_gets_the_same_pixels_from_tensors(monkeypatch: pytest.Monke
     for source in StubYolo.sources:
         assert source.mode == "RGB"
         np.testing.assert_array_equal(np.asarray(source), pixels)
+
+
+@pytest.mark.usefixtures("events")
+def test_the_library_gets_the_pixels_as_they_are_stored(
+    monkeypatch: pytest.MonkeyPatch, weights: Path, tmp_path: Path
+) -> None:
+    """The library turns images with an EXIF orientation, whose boxes would not fit the size of the result."""
+    exif: Image.Exif = Image.Exif()
+    exif[ORIENTATION_TAG] = 6
+    Image.effect_noise((64, 48), 50).convert("RGB").save(tmp_path / "turned.jpg", exif=exif)
+    nothing: list[list[Row]] = [[]]
+    monkeypatch.setattr(StubYolo, "rows", nothing)
+    with Image.open(tmp_path / "turned.jpg") as image:
+        result: DetectionResult = DetectorLoader.load(settings(weights)).detect(image)
+        (source,) = StubYolo.sources
+        assert source.size == (result.image_size.width, result.image_size.height) == (64, 48)
+        assert ORIENTATION_TAG not in source.getexif()
+        np.testing.assert_array_equal(np.asarray(source), np.asarray(image))
+
+
+@pytest.mark.usefixtures("events")
+def test_boxes_outside_the_image_are_no_detections(monkeypatch: pytest.MonkeyPatch, weights: Path) -> None:
+    rows: list[list[Row]] = [[((0.0, 0.0, 0.0, 40.0), 0.9, 0), ((1.0, 2.0, 30.0, 40.0), 0.5, 2)]]
+    monkeypatch.setattr(StubYolo, "rows", rows)
+    result: DetectionResult = DetectorLoader.load(settings(weights)).detect(Image.new("RGB", (64, 48)))
+    assert result.class_names == ("car",)
+
+
+@pytest.mark.usefixtures("events")
+def test_the_input_size_must_be_that_of_the_file(tmp_path: Path) -> None:
+    """The library itself ignores the size it is asked for when the file has a fixed one."""
+    path: Path = tmp_path / "model.onnx"
+    export_scripted({"output": torch.zeros(1, 84, 5)}, (3, 384, 640), path)
+    exported: DetectorSettings = settings(path)
+    DetectorLoader.load(exported)
+    with pytest.raises(ValueError, match="height 384 and width 640"):
+        DetectorLoader.load(
+            dataclasses.replace(exported, parameters={**exported.parameters, "input_height": 640, "input_width": 640})
+        )
 
 
 @pytest.mark.usefixtures("events")

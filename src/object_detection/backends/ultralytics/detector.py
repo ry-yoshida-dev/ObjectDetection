@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 import numpy as np
@@ -9,7 +10,7 @@ import torch
 from array_type import Int64Array
 from geometry import Box2DFormat, Boxes2D
 from image_tools import ImageSize
-from inference_engine import HostDownloader, HostUploader, Precision, TensorRowGroups, TorchDevicePlacement
+from inference_engine import HostDownloader, HostUploader, Precision, RuntimeKind, TensorRowGroups, TorchDevicePlacement
 from model_downloader import DownloadedModel, ModelDownloader
 from PIL import Image
 
@@ -85,8 +86,8 @@ class UltralyticsDetector(ObjectDetector):
         Raises
         ------
         ValueError
-            If the backend cannot run the settings, the model does not detect boxes, or its classes are not those of
-            ``settings.dataset_class_set``.
+            If the backend cannot run the settings, the model does not detect boxes, an ONNX file takes images of
+            another size than the parameters say, or its classes are not those of ``settings.dataset_class_set``.
         ModuleNotFoundError
             If the extra ``ultralytics`` is not installed.
         license_kit.UseRestrictionError
@@ -97,6 +98,8 @@ class UltralyticsDetector(ObjectDetector):
         parameters: UltralyticsParameters = UltralyticsParameters.from_settings(settings)
         model_type: type[YOLO] = UltralyticsImporter.model_type()
         downloaded: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
+        if settings.execution.runtime is RuntimeKind.ONNX:
+            cls._check_input_size(downloaded.path, parameters)
         model: YOLO = model_type(downloaded.path)
         if model.task != "detect":
             raise ValueError(f"{settings.weights.name} is a model for the task {model.task}, not for detection.")
@@ -108,6 +111,21 @@ class UltralyticsDetector(ObjectDetector):
             runtime=TorchDevicePlacement(settings.execution.device, settings.execution.precision),
             license=downloaded.license,
         )
+
+    @staticmethod
+    def _check_input_size(path: Path, parameters: UltralyticsParameters) -> None:
+        # The library runs a file of a fixed size at that size without a word, whatever size it is asked for.
+        import onnx
+
+        wanted: tuple[int, int] = (parameters.input_height, parameters.input_width)
+        # The images are the first input; old files list their weights after it. A side the file leaves open is 0.
+        for images in onnx.load(path, load_external_data=False).graph.input[:1]:
+            fixed: list[int] = [side.dim_value for side in images.type.tensor_type.shape.dim[2:4]]
+            if len(fixed) == 2 and any(side not in (0, asked) for side, asked in zip(fixed, wanted, strict=True)):
+                raise ValueError(
+                    f"{path.name} only takes images of height {fixed[0]} and width {fixed[1]}; set input_height and "
+                    + f"input_width to them. got {parameters.input_height} and {parameters.input_width}"
+                )
 
     @staticmethod
     def _classes(names: Mapping[int, str], dataset: DatasetClassSet | None) -> ClassSet:
@@ -159,13 +177,16 @@ class UltralyticsDetector(ObjectDetector):
                 HostUploader.tensor(counts, torch.int64, confidences.device), sum(counts)
             ),
         )
-        ranked: PackedDetectionTensors = detections.select(detections.rows_by_confidence())
+        # A box the library clipped to nothing was outside the image.
+        visible: PackedDetectionTensors = detections.select(detections.boxes.is_valid().nonzero().squeeze(1))
+        ranked: PackedDetectionTensors = visible.select(visible.rows_by_confidence())
         return PaddedDetectionTensors.from_packed(ranked, post_processing.max_detections)
 
     @staticmethod
     def _host_images(images: Sequence[Image.Image] | Sequence[torch.Tensor]) -> list[Image.Image]:
-        # The library letterboxes on the host and takes tensors only when they are letterboxed already.
+        # The library letterboxes on the host and takes tensors only when they are letterboxed already. It turns images
+        # with an EXIF orientation, which would give boxes of the turned image, so they are handed over without one.
         tensors: list[torch.Tensor] = [image.permute(1, 2, 0) for image in images if isinstance(image, torch.Tensor)]
         if tensors:
             return [Image.fromarray(np.asarray(tensor)) for tensor in HostDownloader.tensors(tensors)]
-        return [image for image in images if isinstance(image, Image.Image)]
+        return [Image.fromarray(np.asarray(image)) for image in images if isinstance(image, Image.Image)]

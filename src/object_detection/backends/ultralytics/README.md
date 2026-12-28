@@ -17,6 +17,7 @@ What to know when running it:
 - By itself the library downloads files, installs packages, sends usage data and rewrites its settings file in the user's home. All of it is off here, unless the program imported the library before: then only the usage data is turned off.
 - The library chooses the ONNX Runtime provider by `device`, so `onnx_runtime` cannot be set. It prepares images on the host, so `detect_tensors` copies them there; the detections stay on the device.
 - Every image is letterboxed to the whole input size, so its detections do not depend on the rest of the batch. The library by itself runs `.pt` files on smaller, rectangular inputs, which changes boxes and confidences slightly.
+- An `.onnx` file exported for a fixed size only runs at that size, so other `input_width` and `input_height` are refused.
 - On the CPU, it changes the number of threads PyTorch uses in the whole program.
 - It installs `opencv-python` next to the `opencv-contrib-python` of this package. Both write the same `cv2` folder: which of them is imported depends on the order of installation, and uninstalling either breaks `cv2` until the other is reinstalled. This package runs with either, but the image hashes of image-container need the contrib one.
 
