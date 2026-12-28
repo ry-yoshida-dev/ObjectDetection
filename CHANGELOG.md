@@ -15,6 +15,10 @@ the API.
   `input_height`, which the library ignored.
 - **Breaking:** `dab_detr` is refused in `float16` and `bfloat16` when it is loaded, instead of failing on the first image:
   `transformers` cannot run it.
+- **Breaking:** `yolox` and `rtmdet` refuse, when they are loaded, an ONNX file of a fixed input size with other
+  `input_width` and `input_height`, which failed on the first image.
+- An image too elongated for a `detr` model raises `UnusableImageError`, a `ValueError` with the positions of such images
+  in the mini-batch.
 - Boxes wholly outside the image no longer count towards `max_detections` or suppress visible ones in `yolox` and
   `rtmdet`, so an image can have more detections than before.
 
@@ -29,6 +33,11 @@ the API.
 - Queries whose scores are not a number no longer take the places of the other detections of a `detr` model.
 - An image too elongated for a `detr` model that keeps the aspect ratio, such as more than about 83 to 1 for `yolos`, is
   named by its size in the `ValueError`, which only told of missing keys of the processor.
+- `yolox` and `rtmdet` run an ONNX file of a fixed batch, as all published ones are, with any larger `batch_size`, which
+  they lower to that of the file. Two images failed with an error of ONNX Runtime unless `batch_size` was 1.
+- `object-detect` skips and reports an image the model cannot take, such as a very elongated one with `yolos`, instead of
+  ending with a traceback and without the rest of the images.
+- `object-detect` refuses an `--output-directory` that is a file before it loads the weights.
 - `object-detect` tells why loading failed for missing files, which gave only a number, and for a missing device or library,
   which ended in a traceback.
 - The hint shown without Ultralytics installs with `uv` from the index of these packages, since `pip` can take packages of

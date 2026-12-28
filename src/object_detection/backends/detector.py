@@ -115,7 +115,7 @@ class ObjectDetector(ABC):
         KeyError
             If ``post_processing.class_names`` names a class the class set lacks.
         ValueError
-            If the image has a high bit depth.
+            If the image has a high bit depth, or is too elongated for the model (``UnusableImageError``).
         """
         return self.detect_images([image], post_processing)[0]
 
@@ -142,7 +142,8 @@ class ObjectDetector(ABC):
         KeyError
             If ``post_processing.class_names`` names a class the class set lacks.
         ValueError
-            If ``images`` is empty or an image has a high bit depth.
+            If ``images`` is empty, or an image has a high bit depth or is too elongated for the model
+            (``UnusableImageError``).
         """
         if not images:
             raise ValueError("images must contain at least one image.")
@@ -170,7 +171,7 @@ class ObjectDetector(ABC):
         ------
         KeyError
             If ``post_processing.class_names`` names a class the class set lacks; raised at the call. High-bit-depth
-            images raise ``ValueError`` while iterating.
+            images raise ``ValueError`` while iterating, those too elongated for the model ``UnusableImageError``.
         """
         options: PostProcessing = self.settings.post_processing if post_processing is None else post_processing
         return self._iter_mini_batches(images, options, self.class_indices_of(options))
@@ -198,7 +199,7 @@ class ObjectDetector(ABC):
         ------
         KeyError
             If ``post_processing.class_names`` names a class the class set lacks; raised at the call. High-bit-depth
-            images raise ``ValueError`` while iterating.
+            images raise ``ValueError`` while iterating, those too elongated for the model ``UnusableImageError``.
         """
         batches: Iterator[DetectionBatch] = self.iter_detect_batches(images, post_processing)
         return (result for batch in batches for result in batch)
@@ -234,7 +235,7 @@ class ObjectDetector(ABC):
             If ``post_processing.class_names`` names a class the class set lacks.
         ValueError
             If there is no image, or an image is not a ``uint8`` tensor of shape (3, H, W) on the device of the
-            others.
+            others, or is too elongated for the model (``UnusableImageError``).
         """
         tensors: list[torch.Tensor] = self._checked_tensors(images)
         options: PostProcessing = self.settings.post_processing if post_processing is None else post_processing

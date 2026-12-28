@@ -27,6 +27,7 @@ from object_detection import (
     DetectorSettings,
     ObjectDetector,
     PostProcessing,
+    UnusableImageError,
 )
 from object_detection.backends.detr import DetrFamily
 from object_detection.backends.detr.detector import DetrDetector
@@ -68,12 +69,14 @@ def test_an_image_too_elongated_to_resize_is_named(
     checkpoint_factory: CheckpointFactory, size: tuple[int, int]
 ) -> None:
     family: DetrFamily = DetrFamily.YOLOS
+    settings: DetectorSettings = coco_settings(checkpoint_factory(family, coco_labels_of(family)), family)
     detector: ObjectDetector = DetectorLoader.load(
-        coco_settings(checkpoint_factory(family, coco_labels_of(family)), family)
+        dataclasses.replace(settings, execution=dataclasses.replace(settings.execution, batch_size=3))
     )
     message: str = f"width {size[0]} and height {size[1]}"
-    with pytest.raises(ValueError, match=message):
-        detector.detect_images([*images(), Image.new("RGB", size)])
+    with pytest.raises(UnusableImageError, match=message) as raised:
+        detector.detect_images([Image.new("RGB", size), images()[0], Image.new("RGB", size)])
+    assert raised.value.positions == (0, 2)
     with pytest.raises(ValueError, match=message):
         detector.detect_tensors([torch.zeros(3, size[1], size[0], dtype=torch.uint8)])
 

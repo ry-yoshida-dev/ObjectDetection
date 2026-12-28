@@ -4,12 +4,13 @@ import sys
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
+from itertools import batched
 from pathlib import Path
 from typing import ClassVar, TextIO
 
 from geometry import Box2DFormat
 from hugging_face_account import HubSettings
-from image_container import HighBitDepth, ImageExtension, ImageFormat, ImageIterator
+from image_container import HighBitDepth, ImageExtension, ImageFormat, ImageInput, ImageIterator
 from inference_engine import Device, Precision, RuntimeKind, RuntimeSettings
 from model_downloader import ModelDownloader, WeightsSettings
 from omegaconf import OmegaConf
@@ -17,6 +18,7 @@ from omegaconf import OmegaConf
 from ..backends import DetectorBackend
 from ..backends.detector import ObjectDetector
 from ..backends.loader import DetectorLoader
+from ..backends.unusable_image_error import UnusableImageError
 from ..classes import DatasetClassSet
 from ..results.arrays import DetectionBatch
 from ..settings.detector import DetectorSettings
@@ -93,6 +95,8 @@ class DetectCommand:
             return
         if not namespace.images or namespace.output_directory is None:
             parser.error("images and --output-directory are required.")
+        if namespace.output_directory.exists() and not namespace.output_directory.is_dir():
+            parser.error(f"--output-directory must be a directory. got the file {namespace.output_directory}")
         try:
             image_paths: list[str] = ImageIterator.find_paths(
                 namespace.images, is_recursive=namespace.recursive, extensions=cls.IMAGE_EXTENSIONS
@@ -126,13 +130,18 @@ class DetectCommand:
             warnings=warnings,
         )
         box_format: Box2DFormat | None = namespace.box_format
-        for detected in detector.iter_detect_batches(images):
+        unusable_count: int = 0
+        for mini_batch in batched(images, detector.settings.execution.batch_size):
+            read: list[tuple[str, ImageInput]] = [(images.pending_paths.popleft(), image) for image in mini_batch]
+            paths, detected = cls._detect(detector, read, warnings)
+            unusable_count += len(read) - len(paths)
+            if detected is None:
+                continue
             batch: DetectionBatch = (
                 detected
                 if nms_iou_threshold is None
                 else detected.select(detected.rows_after_suppression(nms_iou_threshold))
             )
-            paths: list[str] = [images.pending_paths.popleft() for _ in range(len(batch))]
             for path, document in zip(
                 paths, cls._documents(paths, batch, settings.dataset_class_set, box_format), strict=True
             ):
@@ -142,8 +151,25 @@ class DetectCommand:
                 "".join(cls._summary(path, result.class_names) for path, result in zip(paths, batch, strict=True))
             )
             output.flush()
-        if images.skipped:
-            warnings.write(f"skipped {len(images.skipped)} of {len(image_paths)} image files.\n")
+        skipped_count: int = len(images.skipped) + unusable_count
+        if skipped_count:
+            warnings.write(f"skipped {skipped_count} of {len(image_paths)} image files.\n")
+
+    @staticmethod
+    def _detect(
+        detector: ObjectDetector, images: Sequence[tuple[str, ImageInput]], warnings: TextIO
+    ) -> tuple[list[str], DetectionBatch | None]:
+        # Images the model cannot take are only found when their mini-batch is prepared, which is then done again
+        # without them.
+        remaining: list[tuple[str, ImageInput]] = list(images)
+        while remaining:
+            try:
+                return [path for path, _ in remaining], detector.detect_images([image for _, image in remaining])
+            except UnusableImageError as error:
+                for position in error.positions:
+                    warnings.write(f"skipping {remaining[position][0]}: {error}\n")
+                remaining = [item for position, item in enumerate(remaining) if position not in error.positions]
+        return [], None
 
     @classmethod
     def _parser(cls) -> argparse.ArgumentParser:

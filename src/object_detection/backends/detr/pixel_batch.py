@@ -6,6 +6,7 @@ import torch
 from PIL import Image
 from transformers.image_processing_utils import BaseImageProcessor
 
+from ..unusable_image_error import UnusableImageError
 from .module import DetrModule
 
 
@@ -70,7 +71,7 @@ class DetrPixelBatch:
 
         Raises
         ------
-        ValueError
+        UnusableImageError
             If the processor cannot resize an image, naming its size: one so elongated that its shorter side would have
             no pixels left.
         """
@@ -80,7 +81,7 @@ class DetrPixelBatch:
             by_input_size[cls._input_size(image)].append(index)
         by_output_size: defaultdict[tuple[int, ...], list[tuple[list[int], torch.Tensor]]] = defaultdict(list)
         for indices in by_input_size.values():
-            pixel_values: torch.Tensor = cls._process(processor, [items[index] for index in indices], device)
+            pixel_values: torch.Tensor = cls._process(processor, items, indices, device)
             by_output_size[tuple(pixel_values.shape[1:])].append((indices, pixel_values))
         return [
             cls(
@@ -97,9 +98,11 @@ class DetrPixelBatch:
     @staticmethod
     def _process(
         processor: BaseImageProcessor,
-        images: list[Image.Image | torch.Tensor],
+        items: list[Image.Image | torch.Tensor],
+        indices: list[int],
         device: torch.device,
     ) -> torch.Tensor:
+        images: list[Image.Image | torch.Tensor] = [items[index] for index in indices]
         pil_images: list[Image.Image] = [image for image in images if isinstance(image, Image.Image)]
         tensors: list[torch.Tensor] = [image for image in images if isinstance(image, torch.Tensor)]
         if pil_images and tensors:
@@ -112,8 +115,9 @@ class DetrPixelBatch:
         except ValueError as error:
             first: Image.Image | torch.Tensor = images[0]
             height, width = (first.height, first.width) if isinstance(first, Image.Image) else first.shape[-2:]
-            raise ValueError(
+            raise UnusableImageError(
                 f"the image processor cannot prepare an image of width {width} and height {height}, which may be too "
-                + f"elongated for it: {error}"
+                + f"elongated for it: {error}",
+                tuple(indices),
             ) from error
         return pixel_values

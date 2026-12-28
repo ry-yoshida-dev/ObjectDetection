@@ -11,6 +11,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 from .backends import DetectorBackend
+from .backends.unusable_image_error import UnusableImageError
 from .backends.weights import DETECTION_WEIGHTS
 from .classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
 from .results import Detection, DetectionBatch, DetectionResult
@@ -81,5 +82,6 @@ __all__ = [
     "PackedDetectionTensors",
     "PaddedDetectionTensors",
     "PostProcessing",
+    "UnusableImageError",
     "VisualizerConfig",
 ]

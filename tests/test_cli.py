@@ -16,7 +16,14 @@ from model_downloader import ModelDownloader, WeightsSettings
 from object_detection_format import Coco80Class
 from PIL import Image
 
-from object_detection import DatasetClassSet, DetectorLoader, DetectorSettings, ObjectDetector, PostProcessing
+from object_detection import (
+    DatasetClassSet,
+    DetectorLoader,
+    DetectorSettings,
+    ObjectDetector,
+    PostProcessing,
+    UnusableImageError,
+)
 from object_detection.backends.yolox.parameters import YoloxParameters
 from object_detection.cli import DetectCommand
 from object_detection.results.tensors import PaddedDetectionTensors
@@ -28,6 +35,7 @@ class StubDetector(ObjectDetector):
     """
 
     rows: ClassVar[list[tuple[tuple[float, float, float, float], float, int]]] = [((0.0, 0.0, 0.5, 0.5), 0.75, 0)]
+    widest: ClassVar[int] = 100
     received_settings: ClassVar[list[DetectorSettings]] = []
     received_downloaders: ClassVar[list[ModelDownloader | None]] = []
 
@@ -42,6 +50,9 @@ class StubDetector(ObjectDetector):
         post_processing: PostProcessing,
         class_indices: Int64Array | None,
     ) -> PaddedDetectionTensors:
+        for position, size in enumerate(image_sizes):
+            if size.width > self.widest:
+                raise UnusableImageError(f"width {size.width} is too much", (position,))
         rows: list[tuple[list[float], float, int]] = [
             ([left * size.width, top * size.height, right * size.width, bottom * size.height], confidence, class_index)
             for size in image_sizes
@@ -145,6 +156,30 @@ def test_unusable_files_are_skipped(tmp_path: Path) -> None:
     output, warnings = run(tmp_path, "--preset", "detr/detr/resnet_50", "--output-directory", tmp_path / "out")
     assert len(output.splitlines()) == 1
     assert "skipped 1 of 2" in warnings
+
+
+@pytest.mark.parametrize("batch_size", ["1", "2", "8"])
+def test_images_the_model_cannot_take_are_skipped(tmp_path: Path, batch_size: str) -> None:
+    write_images(tmp_path, ["a.png", "c.png", "e.png"])
+    for name in ("b.png", "d.png"):
+        Image.new("RGB", (101, 1)).save(tmp_path / name)
+    (tmp_path / "broken.png").write_bytes(b"not an image")
+    output, warnings = run(
+        tmp_path,
+        *("--preset", "detr/yolos/tiny", "--batch-size", batch_size, "--output-directory", tmp_path / "out"),
+    )
+    assert [Path(line.split(": ")[0]).name for line in output.splitlines()] == ["a.png", "c.png", "e.png"]
+    assert sorted(path.name for path in (tmp_path / "out").iterdir()) == ["a.json", "c.json", "e.json"]
+    for name in ("b.png", "d.png"):
+        assert f"skipping {tmp_path / name}: width 101 is too much" in warnings
+    assert "skipped 3 of 6" in warnings
+
+
+def test_an_output_file_is_refused_before_loading(tmp_path: Path) -> None:
+    write_images(tmp_path, ["a.png"])
+    with pytest.raises(SystemExit):
+        run(tmp_path / "a.png", "--preset", "detr/yolos/tiny", "--output-directory", tmp_path / "a.png")
+    assert StubDetector.received_settings == []
 
 
 def test_nms_option_suppresses_overlapping_boxes_of_a_class(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
