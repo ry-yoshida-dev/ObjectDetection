@@ -83,8 +83,8 @@ class DetectCommand:
         Raises
         ------
         SystemExit
-            If the arguments are invalid, e.g. a missing path, an unknown preset or invalid settings, or the weights
-            cannot be loaded.
+            If the arguments are invalid, e.g. a missing path, an unknown preset or invalid settings, the weights
+            cannot be loaded, or the device or a library they need is missing.
         """
         parser: argparse.ArgumentParser = cls._parser()
         namespace: argparse.Namespace = parser.parse_args(arguments)
@@ -112,8 +112,10 @@ class DetectCommand:
                     )
                 ),
             )
-        except (OSError, KeyError, TypeError, ValueError) as error:
-            parser.error(str(error.args[0]) if error.args else repr(error))
+        except (ImportError, OSError, KeyError, RuntimeError, TypeError, ValueError) as error:
+            # str() of a KeyError is the repr of its message, and the first argument of an OSError only its number.
+            message: str = str(error.args[0]) if isinstance(error, KeyError) and error.args else str(error)
+            parser.error(message or repr(error))
         output_directory: Path = namespace.output_directory
         output_directory.mkdir(parents=True, exist_ok=True)
         images: ImageIterator = ImageIterator(

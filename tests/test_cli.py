@@ -280,6 +280,36 @@ def test_weights_that_cannot_be_loaded_exit_before_writing(
     assert not (tmp_path / "out").exists()
 
 
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            FileNotFoundError(2, "No such file or directory", "missing.yaml"),
+            "No such file or directory: 'missing.yaml'",
+        ),
+        (KeyError("unknown class 'dragon'"), "error: unknown class 'dragon'"),
+        (RuntimeError("CUDA was requested but is not available."), "CUDA was requested but is not available."),
+        (ModuleNotFoundError("the library is not installed", name="ultralytics"), "the library is not installed"),
+        (ValueError(), "ValueError()"),
+    ],
+)
+def test_why_loading_failed_is_told(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+    message: str,
+) -> None:
+    def load(settings: DetectorSettings, model_downloader: ModelDownloader | None = None) -> ObjectDetector:
+        raise error
+
+    monkeypatch.setattr(DetectorLoader, "load", load)
+    write_images(tmp_path, ["a.png"])
+    with pytest.raises(SystemExit):
+        run(tmp_path / "a.png", "--preset", "detr/detr/resnet_50", "--output-directory", tmp_path / "out")
+    assert capsys.readouterr().err.rstrip().endswith(message)
+
+
 def test_repeated_output_names_are_rejected(tmp_path: Path) -> None:
     write_images(tmp_path / "one", ["a.png"])
     write_images(tmp_path / "two", ["a.jpg"])
