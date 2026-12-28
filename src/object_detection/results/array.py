@@ -208,9 +208,14 @@ class DetectionRows(ABC):
         groups: Int64Array = self.image_indices
         if not is_class_agnostic:
             groups = groups * len(self.class_set) + self.class_indices
-        # torch.tensor copies, since it has no read-only tensors and these arrays may be read-only views.
+        xyxy: Float64Array = self.xyxy
+        # batched_nms moves the groups apart by the largest coordinate, which only separates boxes without negative
+        # ones. torch.tensor copies, since it has no read-only tensors and these arrays may be read-only views.
         kept: torch.Tensor = batched_nms(
-            torch.tensor(self.xyxy), torch.tensor(self.confidences), torch.tensor(groups), iou_threshold
+            torch.tensor(xyxy - xyxy.min(initial=0.0)),
+            torch.tensor(self.confidences),
+            torch.tensor(groups),
+            iou_threshold,
         )
         return np.sort(kept.numpy()).astype(np.int64)
 
@@ -238,8 +243,10 @@ class DetectionRows(ABC):
             If the rows of an image do not follow those of the images before it; ``row_groups.select`` of a batch
             orders any rows by image.
         IndexError
-            If a row does not exist or a mask has another length.
+            If a row does not exist, negative ones included, or a mask has another length.
         """
+        if rows.dtype != np.bool_ and np.any(rows < 0):
+            raise IndexError(f"rows must be in [0, {len(self.confidences)}). got {rows[rows < 0]}")
         return self._with_rows(
             self.boxes[rows], self.confidences[rows], self.class_indices[rows], self.image_indices[rows]
         )

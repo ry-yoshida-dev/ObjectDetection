@@ -107,6 +107,13 @@ def test_packed_rows_feed_roi_align() -> None:
     np.testing.assert_allclose(packed.boxes.to_format(Box2DFormat.XYWH)[0].numpy(), [10, 10, 20, 20])
 
 
+def test_rows_that_do_not_exist_are_refused() -> None:
+    packed: PackedDetectionTensors = pack(make_tensors())
+    for row in (-1, len(packed)):
+        with pytest.raises(IndexError):
+            packed.select(torch.tensor([row]))
+
+
 def test_images_are_selected_and_joined() -> None:
     tensors: PaddedDetectionTensors = make_tensors()
     assert tensors.select_images([0, 1]) is tensors

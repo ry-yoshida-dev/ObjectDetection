@@ -91,6 +91,10 @@ class TestDetectionBatch:
         rows: Int64Array = np.array([15, 3, 12, 0], dtype=np.int64)
         with pytest.raises(ValueError, match="non-decreasing"):
             batch.select(rows)
+        with pytest.raises(IndexError, match="-1"):
+            batch.select(np.array([3, -1], dtype=np.int64))
+        with pytest.raises(IndexError, match="-1"):
+            batch[0].select(np.array([-1], dtype=np.int64))
         ordered, _ = batch.row_groups.select(rows)
         selected: DetectionBatch = batch.select(ordered)
         assert selected.row_groups.counts.tolist() == [2, 0, 2]

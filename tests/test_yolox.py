@@ -83,7 +83,7 @@ def random_predictions(image_count: int) -> torch.Tensor:
 def reference(
     predictions: torch.Tensor, image_size: ImageSize, options: PostProcessing, *, agnostic: bool
 ) -> list[Row]:
-    """Decode, threshold and suppress one image with scalar arithmetic only."""
+    """Decode, threshold and suppress the boxes touching one image with scalar arithmetic only."""
     scale: float = min(INPUT.width / image_size.width, INPUT.height / image_size.height)
     rows: list[Row] = []
     cell_values: list[list[float]] = cast("list[list[float]]", predictions.tolist())
@@ -94,14 +94,16 @@ def reference(
         confidence: float = values[4] * values[5 + class_index]
         if confidence >= options.confidence_threshold:
             x1, y1 = (center_x - width / 2) / scale, (center_y - height / 2) / scale
-            rows.append(((x1, y1, x1 + width / scale, y1 + height / scale), confidence, class_index))
+            x2, y2 = x1 + width / scale, y1 + height / scale
+            if x1 < image_size.width and y1 < image_size.height and x2 > 0 and y2 > 0:
+                rows.append(((x1, y1, x2, y2), confidence, class_index))
     kept: list[Row] = []
     for candidate in sorted(rows, key=lambda item: -item[1]):
         if all(
             (not agnostic and candidate[2] != better[2]) or overlap(candidate[0], better[0]) <= 0.45 for better in kept
         ):
             kept.append(candidate)
-    clipped: list[Row] = [
+    return [
         (
             (
                 min(max(box[0], 0.0), image_size.width),
@@ -114,7 +116,6 @@ def reference(
         )
         for box, confidence, class_index in kept[: options.max_detections]
     ]
-    return [row for row in clipped if row[0][2] > row[0][0] and row[0][3] > row[0][1]]
 
 
 def overlap(first: Sequence[float], second: Sequence[float]) -> float:

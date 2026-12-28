@@ -14,7 +14,9 @@ class DetectionSelector:
     """
     Chooses the detections among the boxes a network predicts.
 
-    Every step but the suppression runs on the device of the boxes.
+    Every step but the suppression runs on the device of the boxes. Boxes compete as the network predicts them, reaching
+    over the edge of the image or not; those wholly outside take no part, so they neither remove a visible box nor count
+    towards ``max_detections``.
 
     Attributes
     ----------
@@ -46,7 +48,7 @@ class DetectionSelector:
         Parameters
         ----------
         candidates : PaddedDetectionTensors
-            Boxes in image pixels, in any order; those marked invalid are left out.
+            Boxes in image pixels, in any order; those marked invalid or outside the image are left out.
         post_processing : PostProcessing
             Confidence threshold and number of detections.
         class_indices : Int64Array | None
@@ -62,6 +64,7 @@ class DetectionSelector:
             candidates.is_valid
             & (candidates.confidences >= post_processing.confidence_threshold)
             & candidates.boxes.is_valid()
+            & self._clipped(candidates).is_valid()
         )
         if class_indices is not None:
             is_kept &= torch.isin(candidates.class_indices, HostUploader.tensor(class_indices, torch.int64, device))
@@ -73,8 +76,11 @@ class DetectionSelector:
             )
         ranked: PackedDetectionTensors = detections.select(detections.rows_by_confidence())
         best: PaddedDetectionTensors = PaddedDetectionTensors.from_packed(ranked, post_processing.max_detections)
+        return replace(best, boxes=self._clipped(best))
+
+    @staticmethod
+    def _clipped(detections: PaddedDetectionTensors) -> Boxes2D[torch.Tensor]:
         sides: torch.Tensor = HostUploader.tensor(
-            [[size.width, size.height] for size in best.image_sizes], torch.float32, device
+            [[size.width, size.height] for size in detections.image_sizes], torch.float32, detections.device
         )
-        clipped: Boxes2D[torch.Tensor] = best.boxes.clipped(sides[:, :1], sides[:, 1:])
-        return replace(best, boxes=clipped, is_valid=best.is_valid & clipped.is_valid())
+        return detections.boxes.clipped(sides[:, :1], sides[:, 1:])
