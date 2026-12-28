@@ -20,11 +20,11 @@ from ...family import DetrFamily
 from ...label_columns import DetrLabelColumns
 from ...module import DetrModule
 from ...parameters import DetrParameters
-from ..manifest import DetrExportManifest
+from ..models import ExportedDetrModels
 
 
 @dataclass(frozen=True, kw_only=True, eq=False)
-class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
+class DetrOnnxSource(OnnxCheckpointSource[ExportedDetrModels]):
     """
     What ``DetectorExporter`` exports of a DETR checkpoint: one model, its configuration and its image processor.
 
@@ -150,7 +150,7 @@ class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
         self.processor.save_pretrained(directory)
 
     @override
-    def manifest(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> DetrExportManifest:
+    def exported_models(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> ExportedDetrModels:
         """
         Record the family and the weights.
 
@@ -163,10 +163,10 @@ class DetrOnnxSource(OnnxCheckpointSource[DetrExportManifest]):
 
         Returns
         -------
-        DetrExportManifest
-            Manifest of the export.
+        ExportedDetrModels
+            Exported models.
         """
-        return DetrExportManifest(
+        return ExportedDetrModels(
             family=self.family,
             source_weights=self.source_weights,
             runtime=runtime,

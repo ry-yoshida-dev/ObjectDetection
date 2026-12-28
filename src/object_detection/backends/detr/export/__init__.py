@@ -1,3 +1,3 @@
-from .manifest import DetrExportManifest
+from .models import ExportedDetrModels
 
-__all__ = ["DetrExportManifest"]
+__all__ = ["ExportedDetrModels"]

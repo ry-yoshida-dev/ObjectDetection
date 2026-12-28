@@ -7,6 +7,18 @@ the API.
 
 ## [Unreleased]
 
+Needs InferenceEngine 0.6.0.
+
+### Changed
+
+- **Breaking:** what was called an export manifest is named after what it holds, as in InferenceEngine. The JSON files
+  are unchanged, so existing exports load.
+
+  | Before | After |
+  | ------ | ----- |
+  | `DetrExportManifest` | `ExportedDetrModels` |
+  | `backends.detr.export.manifest` | `backends.detr.export.models` |
+
 ## [0.4.0] - 2026-12-28
 
 ### Changed

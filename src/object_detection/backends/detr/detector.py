@@ -19,7 +19,7 @@ from ...settings.detector import DetectorSettings
 from ...settings.post_processing import PostProcessing
 from ..detector import ObjectDetector
 from ..weights import DETECTION_WEIGHTS
-from .export import DetrExportManifest
+from .export import ExportedDetrModels
 from .label_columns import DetrLabelColumns
 from .module import DetrModule
 from .parameters import DetrParameters
@@ -112,7 +112,7 @@ class DetrDetector(ObjectDetector):
             If the checkpoint cannot be found or has no weights in a form that may be read.
         """
         parameters: DetrParameters = DataclassInitializer.build(DetrParameters, settings.parameters)
-        manifest: DetrExportManifest | None = None
+        exported_models: ExportedDetrModels | None = None
         license: LicenseExpression
         loader: TransformersLoader
         if settings.execution.runtime is RuntimeKind.PYTORCH:
@@ -120,9 +120,9 @@ class DetrDetector(ObjectDetector):
             license = location.license
             loader = TransformersLoader(location.keywords, is_pickle_allowed=location.is_pickle_allowed)
         else:
-            manifest = cls._read_manifest(settings, parameters)
+            exported_models = cls._read_exported_models(settings, parameters)
             license = model_downloader.check_use(
-                DETECTION_WEIGHTS, replace(settings.weights, name=manifest.source_weights)
+                DETECTION_WEIGHTS, replace(settings.weights, name=exported_models.source_weights)
             )
             loader = TransformersLoader(model_downloader.hub_settings.pretrained_keywords(settings.weights.name))
         configuration: Mapping[str, object] = loader.load_configuration()
@@ -130,7 +130,7 @@ class DetrDetector(ObjectDetector):
         label_columns: DetrLabelColumns = DetrLabelColumns.from_configuration(configuration, settings.dataset_class_set)
         processor: BaseImageProcessor = loader.load_image_processor()
         model: ModelRuntime
-        if manifest is None:
+        if exported_models is None:
             model = TorchModelRuntime(
                 DetrModule(loader.load_model(parameters.family.model_class)),
                 TorchDevicePlacement(settings.execution.device, settings.execution.precision),
@@ -138,7 +138,7 @@ class DetrDetector(ObjectDetector):
                 DetrModule.OUTPUT_NAMES,
             )
         else:
-            model = settings.execution.open_model(Path(settings.weights.name), manifest.detector)
+            model = settings.execution.open_model(Path(settings.weights.name), exported_models.detector)
         return cls(
             settings=settings,
             class_set=label_columns.class_set,
@@ -149,14 +149,15 @@ class DetrDetector(ObjectDetector):
         )
 
     @staticmethod
-    def _read_manifest(settings: DetectorSettings, parameters: DetrParameters) -> DetrExportManifest:
-        manifest: DetrExportManifest = DetrExportManifest.read(Path(settings.weights.name))
-        if manifest.family is not parameters.family:
+    def _read_exported_models(settings: DetectorSettings, parameters: DetrParameters) -> ExportedDetrModels:
+        exported_models: ExportedDetrModels = ExportedDetrModels.read(Path(settings.weights.name))
+        if exported_models.family is not parameters.family:
             raise ValueError(
-                f"{settings.weights.name} was exported from a {manifest.family} checkpoint, not {parameters.family}."
+                f"{settings.weights.name} was exported from a {exported_models.family} checkpoint, "
+                + f"not {parameters.family}."
             )
-        manifest.check_runtime(settings.execution.runtime, Path(settings.weights.name))
-        return manifest
+        exported_models.check_runtime(settings.execution.runtime, Path(settings.weights.name))
+        return exported_models
 
     @override
     def _detect_mini_batch(

@@ -29,7 +29,7 @@ from object_detection import (
     PostProcessing,
 )
 from object_detection.backends.detr import DetrFamily
-from object_detection.backends.detr.export import DetrExportManifest
+from object_detection.backends.detr.export import ExportedDetrModels
 from object_detection.backends.detr.export.onnx import DetrOnnxSource
 
 URL: str = "localhost:8000"
@@ -76,8 +76,12 @@ def test_onnx_detector_matches_the_pytorch_detector(
 ) -> None:
     settings: DetectorSettings = torch_settings(checkpoint_factory(family, coco_labels_of(family)), family)
     directory: Path = onnx_exports[family.value]
-    manifest: DetrExportManifest = DetrExportManifest.read(directory)
-    assert (manifest.family, manifest.runtime, manifest.detector) == (family, RuntimeKind.ONNX, "detector.onnx")
+    exported_models: ExportedDetrModels = ExportedDetrModels.read(directory)
+    assert (exported_models.family, exported_models.runtime, exported_models.detector) == (
+        family,
+        RuntimeKind.ONNX,
+        "detector.onnx",
+    )
     for name in ("detector.onnx", "config.json", "preprocessor_config.json"):
         assert (directory / name).is_file()
     onnx_settings: DetectorSettings = dataclasses.replace(
@@ -105,7 +109,7 @@ def test_triton_detector_matches_the_pytorch_detector(
         settings, tmp_path, OnnxExportSettings(runtime=RuntimeKind.TRITON, triton_model_name_prefix="rf_detr")
     )
     server: InProcessTritonServer = InProcessTritonServer(
-        tmp_path / DetrExportManifest.TRITON_REPOSITORY_DIRECTORY, protocol, URL
+        tmp_path / ExportedDetrModels.TRITON_REPOSITORY_DIRECTORY, protocol, URL
     )
     monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())
     triton_settings: DetectorSettings = dataclasses.replace(

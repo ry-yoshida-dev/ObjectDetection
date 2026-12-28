@@ -1,13 +1,13 @@
 from dataclasses import dataclass
 from typing import ClassVar, override
 
-from inference_engine import ExportManifest
+from inference_engine import ExportedModels
 
 from ..family import DetrFamily
 
 
 @dataclass(frozen=True, kw_only=True)
-class DetrExportManifest(ExportManifest):
+class ExportedDetrModels(ExportedModels):
     """
     What ``DetectorExporter`` records next to an exported model, from which ``DetrDetector`` loads it.
 
@@ -29,7 +29,7 @@ class DetrExportManifest(ExportManifest):
         If ``runtime`` is ``PYTORCH`` or the model name is blank.
     """
 
-    MANIFEST_FILE: ClassVar[str] = "detector_export.json"
+    FILE_NAME: ClassVar[str] = "detector_export.json"
     EXPORT_KIND: ClassVar[str] = "detector"
 
     family: DetrFamily

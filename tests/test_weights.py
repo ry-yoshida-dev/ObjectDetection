@@ -36,7 +36,7 @@ from object_detection import (
     PostProcessing,
 )
 from object_detection.backends.detr import DetrFamily
-from object_detection.backends.detr.export import DetrExportManifest
+from object_detection.backends.detr.export import ExportedDetrModels
 
 COMMIT: re.Pattern[str] = re.compile(r"[0-9a-f]{40}")
 SHA256: re.Pattern[str] = re.compile(r"[0-9a-f]{64}")
@@ -211,7 +211,7 @@ def test_the_policy_is_checked_before_anything_is_loaded() -> None:
 
 @pytest.mark.parametrize("source", ["detr-resnet-50", "facebook/detr-resnet-50"])
 def test_export_directories_have_the_license_of_their_source(tmp_path: Path, source: str) -> None:
-    DetrExportManifest(
+    ExportedDetrModels(
         family=DetrFamily.DETR, source_weights=source, runtime=RuntimeKind.ONNX, detector="detector.onnx"
     ).write(tmp_path)
     settings: DetectorSettings = DetectorSettings(

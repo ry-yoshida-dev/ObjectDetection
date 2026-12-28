@@ -9,4 +9,4 @@ What is specific to DETR in an export, which `DetrDetector` runs instead of the 
 | Component | Description |
 | --------- | ----------- |
 | [onnx/](./onnx/README.md) | What the export to ONNX needs of a checkpoint. |
-| [manifest.py](./manifest.py) | `DetrExportManifest`, the record of what was exported, read when the export is loaded. |
+| [models.py](./models.py) | `ExportedDetrModels`, the record of what was exported, read when the export is loaded. |
