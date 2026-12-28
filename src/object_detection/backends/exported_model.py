@@ -7,6 +7,7 @@ from license_kit import LicenseExpression
 from model_downloader import DownloadedModel, ModelDownloader
 
 from ..settings.detector import DetectorSettings
+from .fixed_batch_runtime import FixedBatchRuntime
 from .onnx_image_input import OnnxImageInput
 from .weights import DETECTION_WEIGHTS
 
@@ -93,7 +94,10 @@ class ExportedModel:
                 runtime: ModelRuntime = settings.execution.open_model(file.path.parent, file.path.name)
                 images: OnnxImageInput = OnnxImageInput.read(file.path)
                 images.check_size(input_size)
-                batch_size: int = min(settings.execution.batch_size, images.batch_size or settings.execution.batch_size)
+                batch_size: int = settings.execution.batch_size
+                if images.batch_size is not None:
+                    batch_size = min(batch_size, images.batch_size)
+                    runtime = FixedBatchRuntime(model=runtime, batch_size=images.batch_size)
                 return cls(
                     runtime=runtime,
                     license=file.license,

@@ -13,6 +13,7 @@ The implementations `DetectorSettings` chooses from with `backend`: one folder e
 | [loader.py](./loader.py) | `DetectorLoader`, which loads the detector of `DetectorSettings`. |
 | [fixed_input_parameters.py](./fixed_input_parameters.py) | `FixedInputParameters`, the input size, classes and Triton name that `yolox` and `rtmdet` need beside the weights. |
 | [exported_model.py](./exported_model.py) | `ExportedModel`, which opens an ONNX file or a Triton model for them. |
+| [fixed_batch_runtime.py](./fixed_batch_runtime.py) | `FixedBatchRuntime`, which fills the batch of an ONNX file that takes a fixed number of images. |
 | [onnx_image_input.py](./onnx_image_input.py) | `OnnxImageInput`, the batch and image size an ONNX file is fixed to. |
 | [unusable_image_error.py](./unusable_image_error.py) | `UnusableImageError`, raised for images a model cannot take, with their positions. |
 | [weights.py](./weights.py) | `DETECTION_WEIGHTS`, the catalog of the downloadable weights of every backend. |

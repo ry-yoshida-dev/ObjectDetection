@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import numpy as np
 import torch
@@ -46,6 +46,9 @@ class UltralyticsDetector(ObjectDetector):
     runtime : TorchDevicePlacement
         Device the library runs the model on.
     """
+
+    LIBRARY_LIMIT: ClassVar[int] = 30000
+    """Most boxes of an image the library looks at (``max_nms`` of its ``non_max_suppression``)."""
 
     parameters: UltralyticsParameters
     model: YOLO
@@ -168,7 +171,7 @@ class UltralyticsDetector(ObjectDetector):
         # A box the library clipped to nothing was outside the image.
         visible: PackedDetectionTensors = detections.select(detections.boxes.is_valid().nonzero().squeeze(1))
         ranked: PackedDetectionTensors = visible.select(visible.rows_by_confidence())
-        return PaddedDetectionTensors.from_packed(ranked, post_processing.max_detections)
+        return PaddedDetectionTensors.from_packed(ranked, min(post_processing.max_detections, self.LIBRARY_LIMIT))
 
     @staticmethod
     def _host_images(images: Sequence[Image.Image] | Sequence[torch.Tensor]) -> list[Image.Image]:

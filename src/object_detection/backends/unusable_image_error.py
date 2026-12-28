@@ -5,7 +5,7 @@ class UnusableImageError(ValueError):
     Attributes
     ----------
     positions : tuple[int, ...]
-        Positions of these images in the mini-batch.
+        Positions of these images among those given to the detector, from 0.
     """
 
     def __init__(self, message: str, positions: tuple[int, ...]) -> None:
@@ -15,7 +15,7 @@ class UnusableImageError(ValueError):
         message : str
             What is wrong with the images.
         positions : tuple[int, ...]
-            Positions of these images in the mini-batch.
+            Positions of these images among those given to the detector, from 0.
         """
         super().__init__(message)
         self.positions: tuple[int, ...] = positions

@@ -15,6 +15,7 @@ from ..results.arrays import DetectionBatch, DetectionResult
 from ..results.tensors import PaddedDetectionTensors
 from ..settings.detector import DetectorSettings
 from ..settings.post_processing import PostProcessing
+from .unusable_image_error import UnusableImageError
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
@@ -242,13 +243,14 @@ class ObjectDetector(ABC):
         class_indices: Int64Array | None = self.class_indices_of(options)
         return PaddedDetectionTensors.concatenate(
             [
-                self._detect_mini_batch(
+                self._detect_from(
+                    first,
                     mini_batch,
                     [ImageSize(width=tensor.shape[2], height=tensor.shape[1]) for tensor in mini_batch],
                     options,
                     class_indices,
                 )
-                for mini_batch in batched(tensors, self.settings.execution.batch_size)
+                for first, mini_batch in self._mini_batches(tensors)
             ]
         )
 
@@ -278,12 +280,35 @@ class ObjectDetector(ABC):
     def _iter_mini_batches(
         self, images: Iterable[ImageInput], post_processing: PostProcessing, class_indices: Int64Array | None
     ) -> Iterator[DetectionBatch]:
-        for mini_batch in batched(images, self.settings.execution.batch_size):
+        for first, mini_batch in self._mini_batches(images):
             rgb_images: list[Image.Image] = [
                 PILImageContainer.from_input(image, high_bit_depth=HighBitDepth.RAISE).value for image in mini_batch
             ]
             image_sizes: list[ImageSize] = [ImageSize.from_image(image) for image in rgb_images]
-            yield self._detect_mini_batch(rgb_images, image_sizes, post_processing, class_indices).to_batch()
+            yield self._detect_from(first, rgb_images, image_sizes, post_processing, class_indices).to_batch()
+
+    def _mini_batches[ImageT](self, images: Iterable[ImageT]) -> Iterator[tuple[int, tuple[ImageT, ...]]]:
+        """
+        Cut images into mini-batches, each with the position of its first image.
+        """
+        batch_size: int = self.settings.execution.batch_size
+        return ((index * batch_size, mini_batch) for index, mini_batch in enumerate(batched(images, batch_size)))
+
+    def _detect_from(
+        self,
+        first: int,
+        images: Sequence[Image.Image] | Sequence[torch.Tensor],
+        image_sizes: Sequence[ImageSize],
+        post_processing: PostProcessing,
+        class_indices: Int64Array | None,
+    ) -> PaddedDetectionTensors:
+        """
+        Run ``_detect_mini_batch``, telling unusable images by their positions among all images, not in the mini-batch.
+        """
+        try:
+            return self._detect_mini_batch(images, image_sizes, post_processing, class_indices)
+        except UnusableImageError as error:
+            raise UnusableImageError(str(error), tuple(first + position for position in error.positions)) from error
 
     @staticmethod
     def _checked_tensors(images: torch.Tensor | Sequence[torch.Tensor]) -> list[torch.Tensor]:
