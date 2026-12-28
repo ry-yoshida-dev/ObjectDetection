@@ -49,7 +49,8 @@ class UltralyticsImporter:
         if find_spec("ultralytics") is None:
             raise ModuleNotFoundError(
                 "backend ultralytics needs the Ultralytics library, which is licensed under AGPL-3.0. "
-                + "Install it with: pip install 'object-detection[ultralytics]'",
+                + "Install it with: uv pip install 'object-detection[ultralytics]' "
+                + "--extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/",
                 name="ultralytics",
             )
         if "ultralytics" not in sys.modules:

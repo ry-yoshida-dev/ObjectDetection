@@ -4,7 +4,7 @@
 
 Runs YOLO26, YOLO11 and the other detection models of the [Ultralytics](https://github.com/ultralytics/ultralytics) library through its public API.
 
-**The library and its weights are under AGPL-3.0**, or a paid license of Ultralytics. They are used only when this backend is built with the extra installed (`pip install "object-detection[ultralytics]"`); everything else, reading these presets included, works without it. No code of the library is copied here.
+**The library and its weights are under AGPL-3.0**, or a paid license of Ultralytics. They are used only when this backend is built with the extra installed (`uv pip install "object-detection[ultralytics]" --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/`); everything else, reading these presets included, works without it. No code of the library is copied here.
 
 | `weights.name` | `runtime` | |
 | -------------- | --------- | - |

@@ -7,6 +7,11 @@ the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- The hint shown without Ultralytics installs with `uv` from the index of these packages, since `pip` can take packages of
+  the same names from PyPI.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added
