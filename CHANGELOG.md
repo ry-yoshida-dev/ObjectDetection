@@ -36,8 +36,8 @@ the API.
 - `DetectorExporter` refuses a checkpoint whose labels do not match `dataset_class_set` before its weights are loaded,
   since its export could not be loaded with these settings either.
 - `is_pickle_allowed` of `weights` lets `detr` read a checkpoint without safetensors weights from its pickle.
-- Depends on inference-engine 0.3.0, model-downloader 0.4.0, model-loader 0.1.0 and data-scaler, for its
-  `FixedStandardizer`, and on image-tools, which holds `ImageSize` in place of image-size and whose
+- Depends on inference-engine 0.5.0, model-downloader 0.5.0, image-drawing 0.5.0, model-loader 0.1.0 and data-scaler,
+  for its `FixedStandardizer`, and on image-tools, which holds `ImageSize` in place of image-size and whose
   `PaddedResizer` resizes the images for `yolox` and `rtmdet`.
 - **Breaking:** classes are named after what they do or hold. `DetectionTensors` is now the base class of both tensor forms
   and is no longer imported from `object_detection`:
