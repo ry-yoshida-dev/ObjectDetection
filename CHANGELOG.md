@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-29
+
 ### Fixed
 
 - `yolox`, `rtmdet` and `ultralytics` load ONNX files that write an open batch, height or width as -1 again.
