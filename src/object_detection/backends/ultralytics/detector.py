@@ -11,7 +11,7 @@ from geometry import Box2DFormat, Boxes2D
 from image_tools import ImageSize
 from inference_engine import HostDownloader, HostUploader, Precision, RuntimeKind, TensorRowGroups, TorchDevicePlacement
 from model_downloader import DownloadedModel, ModelDownloader
-from PIL import Image
+from PIL import ExifTags, Image
 
 from ...classes import ClassSet, CustomClass, CustomClasses, DatasetClassSet
 from ...results.tensors import PackedDetectionTensors, PaddedDetectionTensors
@@ -180,4 +180,8 @@ class UltralyticsDetector(ObjectDetector):
         tensors: list[torch.Tensor] = [image.permute(1, 2, 0) for image in images if isinstance(image, torch.Tensor)]
         if tensors:
             return [Image.fromarray(np.asarray(tensor)) for tensor in HostDownloader.tensors(tensors)]
-        return [Image.fromarray(np.asarray(image)) for image in images if isinstance(image, Image.Image)]
+        return [
+            Image.fromarray(np.asarray(image)) if ExifTags.Base.Orientation in image.getexif() else image
+            for image in images
+            if isinstance(image, Image.Image)
+        ]

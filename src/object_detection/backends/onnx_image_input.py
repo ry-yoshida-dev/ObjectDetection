@@ -49,8 +49,10 @@ class OnnxImageInput:
 
         sides: list[int | None] = [None] * 4
         for images in onnx.load(path, load_external_data=False).graph.input[:1]:
-            # An open side has a name or nothing, and 0 as its value.
-            declared: list[int | None] = [side.dim_value or None for side in images.type.tensor_type.shape.dim]
+            # An open side has a name or nothing, and 0 as its value; some exporters write -1.
+            declared: list[int | None] = [
+                side.dim_value if side.dim_value > 0 else None for side in images.type.tensor_type.shape.dim
+            ]
             sides = declared if len(declared) == len(sides) else sides
         batch_size, _, height, width = sides
         return cls(file_name=path.name, batch_size=batch_size, height=height, width=width)

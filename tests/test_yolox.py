@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
+import onnx
 import pytest
 import torch
 from image_tools import ImageSize
@@ -315,6 +316,21 @@ def test_the_input_size_must_be_that_of_the_file(onnx_file: Path) -> None:
     checked: DetectorSettings = onnx_settings(onnx_file)
     with pytest.raises(ValueError, match=r"model\.onnx only takes images of height 32 and width 32.*got 32 and 64"):
         DetectorLoader.load(dataclasses.replace(checked, parameters={**checked.parameters, "input_width": 64}))
+
+
+def test_a_file_may_write_open_sides_as_minus_one(onnx_file: Path, tmp_path: Path) -> None:
+    model: onnx.ModelProto = onnx.load(onnx_file)
+    sides: Sequence[onnx.TensorShapeProto.Dimension] = model.graph.input[0].type.tensor_type.shape.dim
+    for side in (sides[0], sides[2], sides[3]):
+        side.dim_value = -1
+    path: Path = tmp_path / "open.onnx"
+    onnx.save(model, path)
+    checked: DetectorSettings = onnx_settings(path)
+    loaded: ObjectDetector = DetectorLoader.load(
+        dataclasses.replace(checked, execution=dataclasses.replace(checked.execution, batch_size=16))
+    )
+    assert loaded.settings.execution.batch_size == 16
+    assert len(loaded.detect(Image.new("RGB", (32, 32)))) == 1
 
 
 def test_a_missing_extra_is_named(onnx_file: Path) -> None:

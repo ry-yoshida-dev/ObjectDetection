@@ -174,6 +174,15 @@ def test_the_library_gets_the_pixels_as_they_are_stored(
 
 
 @pytest.mark.usefixtures("events")
+def test_upright_images_are_not_copied(monkeypatch: pytest.MonkeyPatch, weights: Path) -> None:
+    nothing: list[list[Row]] = [[]]
+    monkeypatch.setattr(StubYolo, "rows", nothing)
+    image: Image.Image = Image.new("RGB", (64, 48))
+    DetectorLoader.load(settings(weights)).detect(image)
+    assert StubYolo.sources[0] is image
+
+
+@pytest.mark.usefixtures("events")
 def test_boxes_outside_the_image_are_no_detections(monkeypatch: pytest.MonkeyPatch, weights: Path) -> None:
     rows: list[list[Row]] = [[((0.0, 0.0, 0.0, 40.0), 0.9, 0), ((1.0, 2.0, 30.0, 40.0), 0.5, 2)]]
     monkeypatch.setattr(StubYolo, "rows", rows)

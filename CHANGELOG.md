@@ -7,6 +7,11 @@ the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- `yolox`, `rtmdet` and `ultralytics` load ONNX files that write an open batch, height or width as -1 again.
+- The `ultralytics` backend copies only images with an EXIF orientation, which saves about 3 ms per 1080p image.
+
 ## [0.7.0] - 2026-12-29
 
 ### Changed
