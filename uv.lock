@@ -14,7 +14,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-24T11:42:58.469012Z"
+exclude-newer = "2026-12-24T12:06:04.854583Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -2227,7 +2227,7 @@ wheels = [
 
 [[package]]
 name = "object-detection"
-version = "0.7.1"
+version = "0.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
