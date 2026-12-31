@@ -103,10 +103,10 @@ class UltralyticsDetector(ObjectDetector):
         downloaded: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
         if settings.execution.runtime is RuntimeKind.ONNX:
             # The library runs a file of a fixed size at that size without a word, whatever size it is asked for.
-            OnnxImageInput.read(downloaded.path).check_size(
+            OnnxImageInput.read(downloaded.weights_path).check_size(
                 ImageSize(width=parameters.input_width, height=parameters.input_height)
             )
-        model: YOLO = model_type(downloaded.path)
+        model: YOLO = model_type(downloaded.weights_path)
         if model.task != "detect":
             raise ValueError(f"{settings.weights.name} is a model for the task {model.task}, not for detection.")
         return cls(

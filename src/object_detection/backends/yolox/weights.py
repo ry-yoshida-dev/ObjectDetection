@@ -22,8 +22,13 @@ _ORIGIN: WorkOrigin = WorkOrigin(
 def _weights(name: str, filename: str, sha256: str, size_bytes: int) -> ModelWeights:
     return ModelWeights(
         name=name,
-        file=RemoteFile(
-            filename=filename, sources=(UrlSource(url=f"{_RELEASE}/{filename}"),), sha256=sha256, size_bytes=size_bytes
+        files=(
+            RemoteFile(
+                filename=filename,
+                sources=(UrlSource(url=f"{_RELEASE}/{filename}"),),
+                sha256=sha256,
+                size_bytes=size_bytes,
+            ),
         ),
         weight_format=WeightFormat.ONNX,
         weights_license=License.APACHE_2_0,

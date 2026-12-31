@@ -23,11 +23,13 @@ _YOLO11_DATASETS: tuple[DatasetTerms, ...] = (DatasetTerms.COCO,)
 def _weights(name: str, sha256: str, size_bytes: int, training_datasets: tuple[DatasetTerms, ...]) -> ModelWeights:
     return ModelWeights(
         name=name,
-        file=RemoteFile(
-            filename=f"{name}.onnx",
-            sources=(UrlSource(url=f"{_RELEASE}/{name}.onnx"),),
-            sha256=sha256,
-            size_bytes=size_bytes,
+        files=(
+            RemoteFile(
+                filename=f"{name}.onnx",
+                sources=(UrlSource(url=f"{_RELEASE}/{name}.onnx"),),
+                sha256=sha256,
+                size_bytes=size_bytes,
+            ),
         ),
         weight_format=WeightFormat.ONNX,
         weights_license=License.AGPL_3_0_ONLY,

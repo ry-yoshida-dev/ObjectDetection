@@ -91,8 +91,8 @@ class ExportedModel:
             case RuntimeKind.ONNX:
                 file: DownloadedModel = model_downloader.resolve(DETECTION_WEIGHTS, settings.weights)
                 # Opened first, since without the extra onnx this tells how to install it.
-                runtime: ModelRuntime = settings.execution.open_model(file.path.parent, file.path.name)
-                images: OnnxImageInput = OnnxImageInput.read(file.path)
+                runtime: ModelRuntime = settings.execution.open_model(file.weights_path.parent, file.weights_path.name)
+                images: OnnxImageInput = OnnxImageInput.read(file.weights_path)
                 images.check_size(input_size)
                 batch_size: int = settings.execution.batch_size
                 if images.batch_size is not None:

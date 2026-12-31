@@ -101,7 +101,9 @@ class YoloxDetector(ObjectDetector):
             license = checkpoint.license
             model = TorchModelRuntime(
                 YoloxNetwork.from_state(
-                    StateDictLoader(state_key="model").load(checkpoint.path), parameters.architecture, len(class_set)
+                    StateDictLoader(state_key="model").load(checkpoint.weights_path),
+                    parameters.architecture,
+                    len(class_set),
                 ),
                 TorchDevicePlacement(settings.execution.device, settings.execution.precision),
                 YoloxNetwork.INPUT_NAMES,

@@ -70,10 +70,9 @@ def test_catalog_weights_load_from_their_verified_snapshot_folder(
         del downloader
         requests.append(weights)
         return DownloadedModel(
-            path=snapshot / "model.safetensors",
-            companion_paths=(snapshot / "config.json",),
+            weights_path=snapshot / "model.safetensors",
+            additional_file_paths=(snapshot / "config.json",),
             directory=snapshot,
-            weights=weights,
             license=weights.license,
         )
 

@@ -84,8 +84,8 @@ def test_every_preset_names_declared_catalog_weights(name: str) -> None:
 @pytest.mark.parametrize("name", [name for name in DETECTOR_PRESETS.names() if name.startswith("detr/")])
 def test_hub_checkpoints_are_pinned(name: str) -> None:
     weights: ModelWeights = DETECTION_WEIGHTS.get(DETECTOR_PRESETS.load(name).weights.name)
-    snapshot: HubSnapshot | None = weights.snapshot
-    assert snapshot is not None
+    assert isinstance(weights.files, HubSnapshot)
+    snapshot: HubSnapshot = weights.files
     assert weights.name == snapshot.repository_id.split("/")[1]
     assert DETECTION_WEIGHTS.get(snapshot.repository_id) == weights
     assert COMMIT.fullmatch(snapshot.revision)
@@ -98,7 +98,7 @@ def test_hub_checkpoints_are_pinned(name: str) -> None:
 def test_published_onnx_files_are_pinned(name: str) -> None:
     weights: ModelWeights = DETECTION_WEIGHTS.get(DETECTOR_PRESETS.load(name).weights.name)
     assert weights.weight_format is WeightFormat.ONNX
-    file: RemoteFile = weights.file
+    file: RemoteFile = weights.remote_files[0]
     assert file.filename.endswith((".onnx", ".zip"))
     assert file.sha256 is not None and SHA256.fullmatch(file.sha256)
     assert file.size_bytes is not None

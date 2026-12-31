@@ -26,13 +26,15 @@ def _weights(
 ) -> ModelWeights:
     return ModelWeights(
         name=name,
-        file=RemoteFile(
-            filename=f"{archive}.zip",
-            sources=(UrlSource(url=f"{_DIRECTORY}/{archive}.zip"),),
-            sha256=sha256,
-            size_bytes=size_bytes,
-            archive_member=ArchiveMember(
-                path=f"20230831/rtmdet_onnx/{archive}/end2end.onnx", archive_format=ArchiveFormat.ZIP
+        files=(
+            RemoteFile(
+                filename=f"{archive}.zip",
+                sources=(UrlSource(url=f"{_DIRECTORY}/{archive}.zip"),),
+                sha256=sha256,
+                size_bytes=size_bytes,
+                archive_member=ArchiveMember(
+                    path=f"20230831/rtmdet_onnx/{archive}/end2end.onnx", archive_format=ArchiveFormat.ZIP
+                ),
             ),
         ),
         weight_format=WeightFormat.ONNX,
